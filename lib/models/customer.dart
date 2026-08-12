@@ -17,6 +17,30 @@ class Customer {
   final String address;
   final String city;
 
+  factory Customer.fromJson(Map<String, dynamic> json) {
+    return Customer(
+      id: json['id'] as String,
+      companyName: json['companyName'] as String,
+      contactName: json['contactName'] as String,
+      phone: json['phone'] as String,
+      email: json['email'] as String,
+      address: json['address'] as String,
+      city: json['city'] as String,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'companyName': companyName,
+      'contactName': contactName,
+      'phone': phone,
+      'email': email,
+      'address': address,
+      'city': city,
+    };
+  }
+
   Customer copyWith({
     String? id,
     String? companyName,
