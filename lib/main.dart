@@ -2,11 +2,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/app_theme.dart';
+import 'data/local_store.dart';
 import 'navigation/app_router.dart';
+import 'providers/app_providers.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  runApp(const ProviderScope(child: RevizioApp()));
+  final store = await LocalStore.create();
+  await store.loadOrSeed();
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        localStoreProvider.overrideWithValue(store),
+      ],
+      child: const RevizioApp(),
+    ),
+  );
 }
 
 class RevizioApp extends StatelessWidget {
