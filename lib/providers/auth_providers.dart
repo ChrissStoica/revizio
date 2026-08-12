@@ -1,0 +1,66 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import '../core/supabase/supabase_config.dart';
+import '../data/auth_repository.dart';
+import '../models/company.dart';
+import '../models/user_profile.dart';
+
+final authRepositoryProvider = Provider<AuthRepository>((ref) {
+  return AuthRepository();
+});
+
+/// True when cloud Auth is available (credentials were provided at build time).
+final supabaseConfiguredProvider = Provider<bool>((ref) {
+  return SupabaseConfig.isConfigured;
+});
+
+/// Notifies GoRouter when the Supabase session changes.
+final authRefreshProvider = Provider<ValueNotifier<int>>((ref) {
+  final notifier = ValueNotifier<int>(0);
+  final repo = ref.watch(authRepositoryProvider);
+
+  if (!repo.isCloudEnabled) {
+    ref.onDispose(notifier.dispose);
+    return notifier;
+  }
+
+  final sub = repo.authStateChanges().listen((_) {
+    notifier.value++;
+  });
+  ref.onDispose(() {
+    sub.cancel();
+    notifier.dispose();
+  });
+  return notifier;
+});
+
+final authSessionProvider = Provider<Session?>((ref) {
+  ref.watch(authRefreshProvider);
+  return ref.watch(authRepositoryProvider).currentSession;
+});
+
+/// When Supabase is not configured, treat the app as unlocked (local MVP / tests).
+final isAuthenticatedProvider = Provider<bool>((ref) {
+  if (!ref.watch(supabaseConfiguredProvider)) return true;
+  return ref.watch(authSessionProvider) != null;
+});
+
+final currentUserProvider = Provider<User?>((ref) {
+  ref.watch(authRefreshProvider);
+  return ref.watch(authRepositoryProvider).currentUser;
+});
+
+final currentProfileProvider = FutureProvider<UserProfile?>((ref) async {
+  final authed = ref.watch(isAuthenticatedProvider);
+  final cloud = ref.watch(supabaseConfiguredProvider);
+  if (!cloud || !authed) return null;
+  return ref.watch(authRepositoryProvider).fetchMyProfile();
+});
+
+final currentCompanyProvider = FutureProvider<Company?>((ref) async {
+  final profile = await ref.watch(currentProfileProvider.future);
+  if (profile == null) return null;
+  return ref.watch(authRepositoryProvider).fetchMyCompany();
+});
