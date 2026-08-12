@@ -52,9 +52,57 @@ class AppStateNotifier extends Notifier<AppState> {
     _persist(next);
   }
 
+  void updateCustomer(Customer customer) {
+    final next = state.copyWith(
+      customers: [
+        for (final c in state.customers)
+          if (c.id == customer.id) customer else c,
+      ],
+    );
+    state = next;
+    _persist(next);
+  }
+
+  void deleteCustomer(String customerId) {
+    final next = state.copyWith(
+      customers: [
+        for (final c in state.customers)
+          if (c.id != customerId) c,
+      ],
+      revisions: [
+        for (final r in state.revisions)
+          if (r.customerId != customerId) r,
+      ],
+    );
+    state = next;
+    _persist(next);
+  }
+
   void addRevision(ServiceRevision revision) {
     final next = state.copyWith(
       revisions: [...state.revisions, revision],
+    );
+    state = next;
+    _persist(next);
+  }
+
+  void updateRevision(ServiceRevision revision) {
+    final next = state.copyWith(
+      revisions: [
+        for (final r in state.revisions)
+          if (r.id == revision.id) revision else r,
+      ],
+    );
+    state = next;
+    _persist(next);
+  }
+
+  void deleteRevision(String revisionId) {
+    final next = state.copyWith(
+      revisions: [
+        for (final r in state.revisions)
+          if (r.id != revisionId) r,
+      ],
     );
     state = next;
     _persist(next);
