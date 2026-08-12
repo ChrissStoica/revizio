@@ -1,7 +1,6 @@
-# Supabase — fundație Revizio
+# Supabase — Revizio
 
-Acest document descrie configurarea Flutter + schema SQL pentru etapa de fundație.
-**Auth UI, migrarea SharedPreferences și sync cloud nu sunt implementate încă.**
+Configurare Flutter, schema SQL, RLS și autentificare.
 
 ## Variabile necesare
 
@@ -12,62 +11,64 @@ Acest document descrie configurarea Flutter + schema SQL pentru etapa de fundaț
 
 **Nu folosi `service_role` în aplicația Flutter.**
 
-Valorile se transmit la build/run prin `--dart-define` (nu sunt hardcodate în repo):
-
 ```bash
 flutter run \
   --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
   --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY
 ```
 
-Exemplu build:
+Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPreferences, fără gate de login) — util pentru develop/test.
 
-```bash
-flutter build apk \
-  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
-  --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY
-```
+## Migrations
 
-Dacă variabilele lipsesc, aplicația **pornește oricum** și continuă pe SharedPreferences (MVP local). În consolă apare un mesaj că Supabase nu este configurat.
+1. `supabase/migrations/20260812060000_initial_schema.sql` — tabele + RLS de bază  
+2. `supabase/migrations/20260812070000_auth_onboarding.sql` — onboarding auth + hardening RLS  
 
-## Fișiere Flutter relevante
+Aplică **ambele**, în ordine, în SQL Editor (sau `supabase db push`).
 
-- `lib/core/supabase/supabase_config.dart` — citește `--dart-define`
-- `lib/core/supabase/supabase_bootstrap.dart` — `Supabase.initialize` condiționat
-- `lib/models/` — `Company`, `UserProfile`, `ServiceType` + `Customer` / `ServiceRevision` adaptate
+## Autentificare
 
-## Schema SQL
+### Flux register
 
-Migration: `supabase/migrations/20260812060000_initial_schema.sql`
+1. Flutter apelează `signUp` cu metadata `full_name` + `company_name`.
+2. Trigger-ul `on_auth_user_created` pe `auth.users` creează atomic:
+   - rând în `companies`
+   - profil în `profiles` cu `role = admin`, legat de user + company
+3. Dacă sesiunea există imediat → user intră în app.
+4. Dacă e nevoie de confirmare email → mesaj de verificare; la primul login profilul există deja.
+5. Fallback RPC: `complete_onboarding(full_name, company_name)` dacă profilul lipsește.
 
-Tabele: `companies`, `profiles`, `customers`, `service_types`, `service_revisions`.
+### Session
 
-Izolare multi-tenant: toate datele business au `company_id`. Un trigger pe `service_revisions` verifică că `customer_id`, `service_type_id` și `assigned_user_id` aparțin aceleiași companii.
+- `Supabase.initialize` restaurează sesiunea din storage.
+- `GoRouter` ascultă `onAuthStateChange`:
+  - neautentificat → `/login`
+  - autentificat pe rute auth → `/`
 
-## Row Level Security (RLS)
+### Logout
 
-RLS este **activat** pe toate tabelele de mai sus.
+- `auth.signOut()` din Setări sau sidebar.
+- Router trimite automat la Login.
 
-Funcția `public.get_my_company_id()` citește `company_id` din `profiles` pentru `auth.uid()`.
+### Reset password
 
-Politici (utilizator `authenticated`):
+- `resetPasswordForEmail(email)`.
+- Nu există încă ecran in-app pentru setarea parolei noi din deep link.
 
-- vede / modifică doar rânduri cu `company_id = get_my_company_id()`;
-- pe `profiles`: select în aceeași firmă; insert/update doar pe propriul `id = auth.uid()`;
-- pe `companies`: select/update pe propria firmă; insert permis pentru onboarding viitor.
+## Pași manuali în Dashboard
 
-Clientul Flutter trebuie să folosească doar cheia **anon** + sesiune user; RLS aplică filtrarea pe server.
-
-## Pași manuali în dashboard Supabase
-
-1. Creează un proiect Supabase (dacă nu există).
-2. Copiază `SUPABASE_URL` și `SUPABASE_ANON_KEY` (anon public).
-3. Rulează migration-ul:
-   - **SQL Editor**: lipește conținutul din `supabase/migrations/20260812060000_initial_schema.sql` și Run, **sau**
-   - CLI: `supabase link` + `supabase db push` (dacă folosești Supabase CLI local).
-4. Verifică în Authentication → Policies / Table Editor că RLS e On pe tabele.
-5. (Opțional) Configurează Auth providers când vei implementa login — **nu în acest task**.
+1. Creează proiectul Supabase și copiază URL + anon key.  
+2. Rulează ambele migrations.  
+3. **Authentication → Providers → Email** activ.  
+4. Decide dacă **Confirm email** e On/Off:
+   - Off → login imediat după register (comod la dev).
+   - On → user trebuie să confirme emailul.  
+5. **Authentication → URL Configuration**:
+   - Site URL (ex. `http://localhost:3000` sau URL-ul app)
+   - Redirect URLs pentru reset password (ex. `io.supabase.flutter://reset-callback/` sau URL-ul tău)  
+6. Verifică RLS On pe tabele.  
+7. Rulează app-ul cu `--dart-define=...`.
 
 ## Ce nu e inclus încă
 
-Login / register / reset password, ecrane auth, migrare date din SharedPreferences, notificări, Storage, plăți, redesign UI.
+Migrare clienți/revizii în cloud, deep-link reset UI, invitații, roluri UI, Storage, plăți.

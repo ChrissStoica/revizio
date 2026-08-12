@@ -11,9 +11,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // Optional: initializes only when SUPABASE_URL + SUPABASE_ANON_KEY are set.
+  // When configured, session is restored from local storage automatically.
   await initSupabaseIfConfigured();
 
-  // Local MVP persistence remains the active data source for now.
+  // Local MVP persistence remains the active data source for customers/revisions.
   final store = await LocalStore.create();
   await store.loadOrSeed();
 
@@ -27,16 +28,18 @@ Future<void> main() async {
   );
 }
 
-class RevizioApp extends StatelessWidget {
+class RevizioApp extends ConsumerWidget {
   const RevizioApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final router = ref.watch(appRouterProvider);
+
     return MaterialApp.router(
       title: 'Revizio',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
-      routerConfig: appRouter,
+      routerConfig: router,
     );
   }
 }

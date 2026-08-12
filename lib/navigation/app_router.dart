@@ -1,73 +1,120 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/utils/breakpoints.dart';
+import '../features/auth/forgot_password_page.dart';
+import '../features/auth/login_page.dart';
+import '../features/auth/register_page.dart';
 import '../features/calendar/calendar_page.dart';
 import '../features/customers/customer_detail_page.dart';
 import '../features/customers/customers_page.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/revisions/revisions_page.dart';
 import '../features/settings/settings_page.dart';
+import '../providers/auth_providers.dart';
 import 'app_shell.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
 final GlobalKey<NavigatorState> _shellNavigatorKey =
     GlobalKey<NavigatorState>();
 
-final GoRouter appRouter = GoRouter(
-  navigatorKey: _rootNavigatorKey,
-  initialLocation: '/',
-  routes: [
-    ShellRoute(
-      navigatorKey: _shellNavigatorKey,
-      builder: (context, state, child) => AppShell(child: child),
-      routes: [
-        GoRoute(
-          path: '/',
-          pageBuilder: (context, state) => const NoTransitionPage(
-            child: DashboardPage(),
-          ),
+bool _isAuthRoute(String location) {
+  return location == '/login' ||
+      location == '/register' ||
+      location == '/forgot-password';
+}
+
+final appRouterProvider = Provider<GoRouter>((ref) {
+  final refresh = ref.watch(authRefreshProvider);
+
+  return GoRouter(
+    navigatorKey: _rootNavigatorKey,
+    initialLocation: '/',
+    refreshListenable: refresh,
+    redirect: (context, state) {
+      final cloud = ref.read(supabaseConfiguredProvider);
+      // Local MVP / tests without Supabase: no auth gate.
+      if (!cloud) return null;
+
+      final loggedIn = ref.read(authSessionProvider) != null;
+      final loc = state.matchedLocation;
+      final onAuth = _isAuthRoute(loc);
+
+      if (!loggedIn && !onAuth) return '/login';
+      if (loggedIn && onAuth) return '/';
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/login',
+        pageBuilder: (context, state) => const NoTransitionPage(
+          child: LoginPage(),
         ),
-        GoRoute(
-          path: '/customers',
-          pageBuilder: (context, state) => const NoTransitionPage(
-            child: CustomersPage(),
-          ),
-          routes: [
-            GoRoute(
-              path: ':id',
-              pageBuilder: (context, state) {
-                final id = state.pathParameters['id']!;
-                return NoTransitionPage(
-                  child: CustomerDetailPage(customerId: id),
-                );
-              },
+      ),
+      GoRoute(
+        path: '/register',
+        pageBuilder: (context, state) => const NoTransitionPage(
+          child: RegisterPage(),
+        ),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        pageBuilder: (context, state) => const NoTransitionPage(
+          child: ForgotPasswordPage(),
+        ),
+      ),
+      ShellRoute(
+        navigatorKey: _shellNavigatorKey,
+        builder: (context, state, child) => AppShell(child: child),
+        routes: [
+          GoRoute(
+            path: '/',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: DashboardPage(),
             ),
-          ],
-        ),
-        GoRoute(
-          path: '/revisions',
-          pageBuilder: (context, state) => const NoTransitionPage(
-            child: RevisionsPage(),
           ),
-        ),
-        GoRoute(
-          path: '/calendar',
-          pageBuilder: (context, state) => const NoTransitionPage(
-            child: CalendarPage(),
+          GoRoute(
+            path: '/customers',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: CustomersPage(),
+            ),
+            routes: [
+              GoRoute(
+                path: ':id',
+                pageBuilder: (context, state) {
+                  final id = state.pathParameters['id']!;
+                  return NoTransitionPage(
+                    child: CustomerDetailPage(customerId: id),
+                  );
+                },
+              ),
+            ],
           ),
-        ),
-        GoRoute(
-          path: '/settings',
-          pageBuilder: (context, state) => const NoTransitionPage(
-            child: SettingsPage(),
+          GoRoute(
+            path: '/revisions',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: RevisionsPage(),
+            ),
           ),
-        ),
-      ],
-    ),
-  ],
-);
+          GoRoute(
+            path: '/calendar',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: CalendarPage(),
+            ),
+          ),
+          GoRoute(
+            path: '/settings',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: SettingsPage(),
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+});
 
 class NavDestination {
   const NavDestination({
