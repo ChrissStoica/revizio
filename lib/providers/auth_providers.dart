@@ -52,6 +52,11 @@ final currentUserProvider = Provider<User?>((ref) {
   return ref.watch(authRepositoryProvider).currentUser;
 });
 
+/// Stable auth identity for business data (ignores token refresh object churn).
+final authUserIdProvider = Provider<String?>((ref) {
+  return ref.watch(currentUserProvider)?.id;
+});
+
 final currentProfileProvider = FutureProvider<UserProfile?>((ref) async {
   final authed = ref.watch(isAuthenticatedProvider);
   final cloud = ref.watch(supabaseConfiguredProvider);

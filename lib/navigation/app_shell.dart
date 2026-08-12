@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../core/auth/auth_error_mapper.dart';
 import '../core/theme/app_theme.dart';
 import '../core/utils/breakpoints.dart';
+import '../providers/app_providers.dart';
 import '../providers/auth_providers.dart';
 import 'app_router.dart';
 
@@ -36,21 +37,21 @@ class AppShell extends ConsumerWidget {
           userName: userName,
           companyName: companyName,
           initials: initials,
-          child: child,
+          child: _BusinessBody(child: child),
         );
       case AppBreakpoint.tablet:
         return _TabletShell(
           selected: selected,
           location: location,
           initials: initials,
-          child: child,
+          child: _BusinessBody(child: child),
         );
       case AppBreakpoint.mobile:
         return _MobileShell(
           selected: selected,
           location: location,
           initials: initials,
-          child: child,
+          child: _BusinessBody(child: child),
         );
     }
   }
@@ -78,6 +79,26 @@ void _onNavTap(BuildContext context, int index) {
   final path = navDestinations[index].path;
   if (GoRouterState.of(context).uri.toString() != path) {
     context.go(path);
+  }
+}
+
+class _BusinessBody extends ConsumerWidget {
+  const _BusinessBody({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final loading = ref.watch(businessLoadingProvider);
+    final saving = ref.watch(appStateProvider).saving;
+
+    return Column(
+      children: [
+        if (loading || saving)
+          const LinearProgressIndicator(minHeight: 2),
+        Expanded(child: child),
+      ],
+    );
   }
 }
 

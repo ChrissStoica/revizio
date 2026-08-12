@@ -8,9 +8,8 @@ Fundație Supabase (config + schema + RLS): [docs/SUPABASE.md](docs/SUPABASE.md)
 
 ## MVP demo
 
-Versiune locală cu persistență pe dispozitiv (SharedPreferences) pentru clienți/revizii.
-Supabase Auth (login/register/logout/reset) este disponibil când configurezi `--dart-define`.
-Fără URL/cheie, app-ul rulează local fără gate de login.
+Versiune cu Supabase Auth + clienți/revizii în cloud (când ești autentificat).
+Fără `--dart-define`, app-ul rulează local cu SharedPreferences (demo).
 
 ## Rulează
 

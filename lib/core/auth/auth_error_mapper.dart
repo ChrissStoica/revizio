@@ -1,5 +1,7 @@
-/// Maps Supabase / Auth failures to short Romanian user-facing messages.
-String mapAuthErrorToMessage(Object error) {
+/// Maps backend / network failures to short Romanian user-facing messages.
+String mapAuthErrorToMessage(Object error) => mapAppErrorToMessage(error);
+
+String mapAppErrorToMessage(Object error) {
   final raw = error.toString().toLowerCase();
 
   if (raw.contains('invalid login credentials') ||
@@ -28,12 +30,31 @@ String mapAuthErrorToMessage(Object error) {
   if (raw.contains('network') ||
       raw.contains('socket') ||
       raw.contains('failed host lookup') ||
-      raw.contains('connection')) {
+      raw.contains('connection') ||
+      raw.contains('clientexception') ||
+      raw.contains('xmlhttprequest')) {
     return 'Nu s-a putut contacta serverul. Verifică conexiunea.';
   }
   if (raw.contains('company name is required') ||
       raw.contains('full name is required')) {
     return 'Completează toate câmpurile obligatorii.';
+  }
+  if (raw.contains('row-level security') ||
+      raw.contains('violates row-level security') ||
+      raw.contains('permission denied') ||
+      raw.contains('42501')) {
+    return 'Nu ai permisiunea pentru această operație.';
+  }
+  if (raw.contains('foreign key') || raw.contains('23503')) {
+    return 'Datele selectate nu sunt valide sau nu mai există.';
+  }
+  if (raw.contains('duplicate') ||
+      raw.contains('unique') ||
+      raw.contains('23505')) {
+    return 'Există deja o înregistrare similară.';
+  }
+  if (raw.contains('migration')) {
+    return 'Migrarea datelor locale a eșuat. Încearcă din nou.';
   }
 
   return 'A apărut o eroare. Încearcă din nou.';

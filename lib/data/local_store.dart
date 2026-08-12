@@ -6,15 +6,19 @@ import '../models/customer.dart';
 import '../models/service_revision.dart';
 import 'mock_data.dart';
 
-/// Local persistence for customers and revisions via SharedPreferences.
+/// Local preferences + legacy business cache.
 ///
-/// On first launch (no saved payload), seeds once from [MockData] for demo.
-/// After that, SharedPreferences is the source of truth.
+/// When Supabase is configured and the user is authenticated, cloud is the
+/// source of truth. This store keeps:
+/// - optional legacy customers/revisions for one-time migration
+/// - migration completion flags per company
+/// - local-only demo seed when Supabase is not configured
 class LocalStore {
   LocalStore(this._prefs);
 
   static const customersKey = 'revizio_customers';
   static const revisionsKey = 'revizio_revisions';
+  static const cloudMigrationPrefix = 'revizio_cloud_migrated_v1_';
 
   final SharedPreferences _prefs;
 
@@ -23,18 +27,43 @@ class LocalStore {
     return LocalStore(prefs);
   }
 
-  bool get hasSavedData =>
-      _prefs.containsKey(customersKey) && _prefs.containsKey(revisionsKey);
+  bool get hasPersistedBusinessData =>
+      _prefs.containsKey(customersKey) || _prefs.containsKey(revisionsKey);
+
+  bool isCloudMigrationDone(String companyId) {
+    return _prefs.getBool('$cloudMigrationPrefix$companyId') ?? false;
+  }
+
+  Future<void> markCloudMigrationDone(String companyId) {
+    return _prefs.setBool('$cloudMigrationPrefix$companyId', true);
+  }
+
+  /// Loads customers without falling back to [MockData].
+  List<Customer> loadCustomersRaw() {
+    final raw = _prefs.getString(customersKey);
+    if (raw == null) return const [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .map((e) => Customer.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Loads revisions without falling back to [MockData].
+  List<ServiceRevision> loadRevisionsRaw() {
+    final raw = _prefs.getString(revisionsKey);
+    if (raw == null) return const [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .map((e) => ServiceRevision.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
 
   List<Customer> loadCustomers() {
     final raw = _prefs.getString(customersKey);
     if (raw == null) {
       return List<Customer>.from(MockData.customers);
     }
-    final list = jsonDecode(raw) as List<dynamic>;
-    return list
-        .map((e) => Customer.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return loadCustomersRaw();
   }
 
   List<ServiceRevision> loadRevisions() {
@@ -42,22 +71,19 @@ class LocalStore {
     if (raw == null) {
       return List<ServiceRevision>.from(MockData.revisions);
     }
-    final list = jsonDecode(raw) as List<dynamic>;
-    return list
-        .map((e) => ServiceRevision.fromJson(e as Map<String, dynamic>))
-        .toList();
+    return loadRevisionsRaw();
   }
 
-  /// Loads saved data, or seeds mock data once when nothing is stored yet.
+  /// Seeds mock data once for **local-only** development (no Supabase).
   Future<({List<Customer> customers, List<ServiceRevision> revisions})>
       loadOrSeed() async {
-    if (!hasSavedData) {
+    if (!hasPersistedBusinessData) {
       final customers = List<Customer>.from(MockData.customers);
       final revisions = List<ServiceRevision>.from(MockData.revisions);
       await saveAll(customers: customers, revisions: revisions);
       return (customers: customers, revisions: revisions);
     }
-    return (customers: loadCustomers(), revisions: loadRevisions());
+    return (customers: loadCustomersRaw(), revisions: loadRevisionsRaw());
   }
 
   Future<void> saveAll({

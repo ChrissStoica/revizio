@@ -56,14 +56,16 @@ class CustomerDetailPage extends ConsumerWidget {
       builder: (context) => AddCustomerDialog(initial: customer),
     );
     if (updated == null) return;
-    ref.read(appStateProvider.notifier).updateCustomer(updated);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Client actualizat'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    try {
+      await ref.read(appStateProvider.notifier).updateCustomer(updated);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Client actualizat'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {}
   }
 
   Future<void> _deleteCustomer(
@@ -78,15 +80,17 @@ class CustomerDetailPage extends ConsumerWidget {
           'Clientul „${customer.companyName}” și toate reviziile asociate vor fi eliminate definitiv.',
     );
     if (!confirmed) return;
-    ref.read(appStateProvider.notifier).deleteCustomer(customer.id);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Client șters: ${customer.companyName}'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-    context.go('/customers');
+    try {
+      await ref.read(appStateProvider.notifier).deleteCustomer(customer.id);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Client șters: ${customer.companyName}'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      context.go('/customers');
+    } catch (_) {}
   }
 
   Future<void> _addRevision(BuildContext context, WidgetRef ref) async {
@@ -101,14 +105,16 @@ class CustomerDetailPage extends ConsumerWidget {
           ? (customer?.city ?? '')
           : created.location,
     );
-    ref.read(appStateProvider.notifier).addRevision(withLocation);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Revizie adăugată'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    try {
+      await ref.read(appStateProvider.notifier).addRevision(withLocation);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Revizie adăugată'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {}
   }
 
   Future<void> _editRevision(
@@ -130,14 +136,16 @@ class CustomerDetailPage extends ConsumerWidget {
           ? (customer?.city ?? '')
           : updated.location,
     );
-    ref.read(appStateProvider.notifier).updateRevision(withLocation);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Revizie actualizată'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    try {
+      await ref.read(appStateProvider.notifier).updateRevision(withLocation);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Revizie actualizată'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {}
   }
 
   Future<void> _deleteRevision(
@@ -152,14 +160,16 @@ class CustomerDetailPage extends ConsumerWidget {
           'Revizia „${revision.title}” va fi eliminată definitiv.',
     );
     if (!confirmed) return;
-    ref.read(appStateProvider.notifier).deleteRevision(revision.id);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Revizie ștearsă'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    try {
+      await ref.read(appStateProvider.notifier).deleteRevision(revision.id);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Revizie ștearsă'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {}
   }
 
   void _showRevisionDetails(BuildContext context, ServiceRevision revision) {
