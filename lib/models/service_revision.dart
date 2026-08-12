@@ -23,6 +23,36 @@ class ServiceRevision {
   final String notes;
   final bool contacted;
 
+  factory ServiceRevision.fromJson(Map<String, dynamic> json) {
+    return ServiceRevision(
+      id: json['id'] as String,
+      customerId: json['customerId'] as String,
+      title: json['title'] as String,
+      category: json['category'] as String,
+      location: json['location'] as String,
+      lastInspectionDate: DateTime.parse(json['lastInspectionDate'] as String),
+      nextInspectionDate: DateTime.parse(json['nextInspectionDate'] as String),
+      recurrenceMonths: json['recurrenceMonths'] as int,
+      notes: (json['notes'] as String?) ?? '',
+      contacted: (json['contacted'] as bool?) ?? false,
+    );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'customerId': customerId,
+      'title': title,
+      'category': category,
+      'location': location,
+      'lastInspectionDate': lastInspectionDate.toIso8601String(),
+      'nextInspectionDate': nextInspectionDate.toIso8601String(),
+      'recurrenceMonths': recurrenceMonths,
+      'notes': notes,
+      'contacted': contacted,
+    };
+  }
+
   ServiceRevision copyWith({
     String? id,
     String? customerId,

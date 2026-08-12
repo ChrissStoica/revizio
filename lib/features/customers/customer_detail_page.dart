@@ -6,15 +6,88 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatters.dart';
 import '../../core/utils/revision_status.dart';
 import '../../core/widgets/common_widgets.dart';
+import '../../models/customer.dart';
 import '../../models/service_revision.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
+import 'widgets/add_customer_dialog.dart';
 import 'widgets/add_revision_dialog.dart';
 
 class CustomerDetailPage extends ConsumerWidget {
   const CustomerDetailPage({super.key, required this.customerId});
 
   final String customerId;
+
+  Future<bool> _confirmDelete(
+    BuildContext context, {
+    required String title,
+    required String message,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Anulează'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.kpiExpired,
+            ),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Șterge'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _editCustomer(
+    BuildContext context,
+    WidgetRef ref,
+    Customer customer,
+  ) async {
+    final updated = await showDialog<Customer>(
+      context: context,
+      builder: (context) => AddCustomerDialog(initial: customer),
+    );
+    if (updated == null) return;
+    ref.read(appStateProvider.notifier).updateCustomer(updated);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Client actualizat'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _deleteCustomer(
+    BuildContext context,
+    WidgetRef ref,
+    Customer customer,
+  ) async {
+    final confirmed = await _confirmDelete(
+      context,
+      title: 'Șterge clientul?',
+      message:
+          'Clientul „${customer.companyName}” și toate reviziile asociate vor fi eliminate definitiv.',
+    );
+    if (!confirmed) return;
+    ref.read(appStateProvider.notifier).deleteCustomer(customer.id);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Client șters: ${customer.companyName}'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+    context.go('/customers');
+  }
 
   Future<void> _addRevision(BuildContext context, WidgetRef ref) async {
     final created = await showDialog<ServiceRevision>(
@@ -33,6 +106,57 @@ class CustomerDetailPage extends ConsumerWidget {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('Revizie adăugată'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _editRevision(
+    BuildContext context,
+    WidgetRef ref,
+    ServiceRevision revision,
+  ) async {
+    final updated = await showDialog<ServiceRevision>(
+      context: context,
+      builder: (context) => AddRevisionDialog(
+        customerId: customerId,
+        initial: revision,
+      ),
+    );
+    if (updated == null) return;
+    final customer = ref.read(customerByIdProvider(customerId));
+    final withLocation = updated.copyWith(
+      location: updated.location.isEmpty
+          ? (customer?.city ?? '')
+          : updated.location,
+    );
+    ref.read(appStateProvider.notifier).updateRevision(withLocation);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Revizie actualizată'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _deleteRevision(
+    BuildContext context,
+    WidgetRef ref,
+    ServiceRevision revision,
+  ) async {
+    final confirmed = await _confirmDelete(
+      context,
+      title: 'Șterge revizia?',
+      message:
+          'Revizia „${revision.title}” va fi eliminată definitiv.',
+    );
+    if (!confirmed) return;
+    ref.read(appStateProvider.notifier).deleteRevision(revision.id);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Revizie ștearsă'),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -139,7 +263,24 @@ class CustomerDetailPage extends ConsumerWidget {
               ),
               const SizedBox(width: 4),
               Expanded(
-                child: PageHeader(title: customer.companyName),
+                child: PageHeader(
+                  title: customer.companyName,
+                  actions: [
+                    OutlinedButton.icon(
+                      onPressed: () => _editCustomer(context, ref, customer),
+                      icon: const Icon(Icons.edit_outlined),
+                      label: const Text('Editează'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () => _deleteCustomer(context, ref, customer),
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Șterge'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.kpiExpired,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
@@ -213,6 +354,8 @@ class CustomerDetailPage extends ConsumerWidget {
                 _RevisionCard(
                   revision: revision,
                   onDetails: () => _showRevisionDetails(context, revision),
+                  onEdit: () => _editRevision(context, ref, revision),
+                  onDelete: () => _deleteRevision(context, ref, revision),
                 ),
                 const SizedBox(height: 12),
               ],
@@ -275,10 +418,14 @@ class _RevisionCard extends StatelessWidget {
   const _RevisionCard({
     required this.revision,
     required this.onDetails,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final ServiceRevision revision;
   final VoidCallback onDetails;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -335,9 +482,29 @@ class _RevisionCard extends StatelessWidget {
           const SizedBox(height: 16),
           Align(
             alignment: Alignment.centerRight,
-            child: OutlinedButton(
-              onPressed: onDetails,
-              child: const Text('Detalii'),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                OutlinedButton(
+                  onPressed: onDetails,
+                  child: const Text('Detalii'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onEdit,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: const Text('Editează'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: onDelete,
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: const Text('Șterge'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppColors.kpiExpired,
+                  ),
+                ),
+              ],
             ),
           ),
         ],
