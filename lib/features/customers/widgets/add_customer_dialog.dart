@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../../models/customer.dart';
 
 class AddCustomerDialog extends StatefulWidget {
-  const AddCustomerDialog({super.key});
+  const AddCustomerDialog({super.key, this.initial});
+
+  /// When set, the dialog edits this customer instead of creating a new one.
+  final Customer? initial;
 
   @override
   State<AddCustomerDialog> createState() => _AddCustomerDialogState();
@@ -11,12 +14,26 @@ class AddCustomerDialog extends StatefulWidget {
 
 class _AddCustomerDialogState extends State<AddCustomerDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _company = TextEditingController();
-  final _contact = TextEditingController();
-  final _phone = TextEditingController();
-  final _email = TextEditingController();
-  final _address = TextEditingController();
-  final _city = TextEditingController();
+  late final TextEditingController _company;
+  late final TextEditingController _contact;
+  late final TextEditingController _phone;
+  late final TextEditingController _email;
+  late final TextEditingController _address;
+  late final TextEditingController _city;
+
+  bool get _isEditing => widget.initial != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    _company = TextEditingController(text: initial?.companyName ?? '');
+    _contact = TextEditingController(text: initial?.contactName ?? '');
+    _phone = TextEditingController(text: initial?.phone ?? '');
+    _email = TextEditingController(text: initial?.email ?? '');
+    _address = TextEditingController(text: initial?.address ?? '');
+    _city = TextEditingController(text: initial?.city ?? '');
+  }
 
   @override
   void dispose() {
@@ -32,7 +49,7 @@ class _AddCustomerDialogState extends State<AddCustomerDialog> {
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final customer = Customer(
-      id: 'c_${DateTime.now().millisecondsSinceEpoch}',
+      id: widget.initial?.id ?? 'c_${DateTime.now().millisecondsSinceEpoch}',
       companyName: _company.text.trim(),
       contactName: _contact.text.trim(),
       phone: _phone.text.trim(),
@@ -64,10 +81,10 @@ class _AddCustomerDialogState extends State<AddCustomerDialog> {
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Adaugă client',
-                        style: TextStyle(
+                        _isEditing ? 'Editează client' : 'Adaugă client',
+                        style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
                         ),
@@ -147,7 +164,9 @@ class _AddCustomerDialogState extends State<AddCustomerDialog> {
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: _save,
-                  child: const Text('Salvează client'),
+                  child: Text(
+                    _isEditing ? 'Salvează modificările' : 'Salvează client',
+                  ),
                 ),
               ],
             ),

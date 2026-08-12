@@ -1,0 +1,11 @@
+# Minimal Supabase CLI config for this repo.
+# Link a remote project with: supabase link --project-ref <ref>
+# Then apply migrations with: supabase db push
+
+project_id = "revizio"
+
+[api]
+enabled = true
+
+[db]
+major_version = 15

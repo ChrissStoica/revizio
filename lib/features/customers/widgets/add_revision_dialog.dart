@@ -5,9 +5,16 @@ import '../../../data/mock_data.dart';
 import '../../../models/service_revision.dart';
 
 class AddRevisionDialog extends StatefulWidget {
-  const AddRevisionDialog({super.key, required this.customerId});
+  const AddRevisionDialog({
+    super.key,
+    required this.customerId,
+    this.initial,
+  });
 
   final String customerId;
+
+  /// When set, the dialog edits this revision instead of creating a new one.
+  final ServiceRevision? initial;
 
   @override
   State<AddRevisionDialog> createState() => _AddRevisionDialogState();
@@ -15,14 +22,39 @@ class AddRevisionDialog extends StatefulWidget {
 
 class _AddRevisionDialogState extends State<AddRevisionDialog> {
   final _formKey = GlobalKey<FormState>();
-  final _title = TextEditingController();
-  final _notes = TextEditingController();
-  final _customMonths = TextEditingController(text: '12');
+  late final TextEditingController _title;
+  late final TextEditingController _notes;
+  late final TextEditingController _customMonths;
 
-  String _category = MockData.serviceCategories.first;
-  DateTime _last = DateTime.now().subtract(const Duration(days: 365));
-  DateTime _next = DateTime.now().add(const Duration(days: 30));
-  int? _presetMonths = 12;
+  late String _category;
+  late DateTime _last;
+  late DateTime _next;
+  late int? _presetMonths;
+
+  bool get _isEditing => widget.initial != null;
+
+  static const _presets = {3, 6, 12, 24};
+
+  @override
+  void initState() {
+    super.initState();
+    final initial = widget.initial;
+    _title = TextEditingController(text: initial?.title ?? '');
+    _notes = TextEditingController(text: initial?.notes ?? '');
+    _category = initial?.category ?? MockData.serviceCategories.first;
+    _last = initial?.lastInspectionDate ??
+        DateTime.now().subtract(const Duration(days: 365));
+    _next = initial?.nextInspectionDate ??
+        DateTime.now().add(const Duration(days: 30));
+    final months = initial?.recurrenceMonths ?? 12;
+    if (_presets.contains(months)) {
+      _presetMonths = months;
+      _customMonths = TextEditingController(text: '12');
+    } else {
+      _presetMonths = null;
+      _customMonths = TextEditingController(text: '$months');
+    }
+  }
 
   @override
   void dispose() {
@@ -57,16 +89,18 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
+    final existing = widget.initial;
     final revision = ServiceRevision(
-      id: 'r_${DateTime.now().millisecondsSinceEpoch}',
+      id: existing?.id ?? 'r_${DateTime.now().millisecondsSinceEpoch}',
       customerId: widget.customerId,
       title: _title.text.trim(),
       category: _category,
-      location: '',
+      location: existing?.location ?? '',
       lastInspectionDate: _last,
       nextInspectionDate: _next,
       recurrenceMonths: _recurrenceMonths,
       notes: _notes.text.trim(),
+      contacted: existing?.contacted ?? false,
     );
     Navigator.of(context).pop(revision);
   }
@@ -92,10 +126,10 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Adaugă revizie',
-                        style: TextStyle(
+                        _isEditing ? 'Editează revizie' : 'Adaugă revizie',
+                        style: const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.w700,
                         ),
@@ -121,7 +155,10 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
                             labelText: 'Tip serviciu',
                           ),
                           items: [
-                            for (final c in MockData.serviceCategories)
+                            for (final c in {
+                              ...MockData.serviceCategories,
+                              _category,
+                            })
                               DropdownMenuItem(value: c, child: Text(c)),
                           ],
                           onChanged: (v) {
@@ -212,7 +249,9 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
                 const SizedBox(height: 20),
                 FilledButton(
                   onPressed: _save,
-                  child: const Text('Salvează revizie'),
+                  child: Text(
+                    _isEditing ? 'Salvează modificările' : 'Salvează revizie',
+                  ),
                 ),
               ],
             ),
