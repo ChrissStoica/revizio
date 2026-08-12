@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/utils/date_formatters.dart';
 import '../../../data/mock_data.dart';
 import '../../../models/service_revision.dart';
+import '../../../models/service_type.dart';
+import '../../../providers/auth_providers.dart';
+import '../../../providers/service_types_providers.dart';
 
-class AddRevisionDialog extends StatefulWidget {
+class AddRevisionDialog extends ConsumerStatefulWidget {
   const AddRevisionDialog({
     super.key,
     required this.customerId,
@@ -17,19 +21,21 @@ class AddRevisionDialog extends StatefulWidget {
   final ServiceRevision? initial;
 
   @override
-  State<AddRevisionDialog> createState() => _AddRevisionDialogState();
+  ConsumerState<AddRevisionDialog> createState() => _AddRevisionDialogState();
 }
 
-class _AddRevisionDialogState extends State<AddRevisionDialog> {
+class _AddRevisionDialogState extends ConsumerState<AddRevisionDialog> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _title;
   late final TextEditingController _notes;
   late final TextEditingController _customMonths;
 
+  String? _selectedTypeId;
   late String _category;
   late DateTime _last;
   late DateTime _next;
   late int? _presetMonths;
+  var _didResolveInitialType = false;
 
   bool get _isEditing => widget.initial != null;
 
@@ -41,7 +47,8 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
     final initial = widget.initial;
     _title = TextEditingController(text: initial?.title ?? '');
     _notes = TextEditingController(text: initial?.notes ?? '');
-    _category = initial?.category ?? MockData.serviceCategories.first;
+    _selectedTypeId = initial?.serviceTypeId;
+    _category = initial?.category ?? '';
     _last = initial?.lastInspectionDate ??
         DateTime.now().subtract(const Duration(days: 365));
     _next = initial?.nextInspectionDate ??
@@ -62,6 +69,20 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
     _notes.dispose();
     _customMonths.dispose();
     super.dispose();
+  }
+
+  void _applyRecurrenceMonths(int months, {bool updateCustomController = true}) {
+    if (_presets.contains(months)) {
+      _presetMonths = months;
+      if (updateCustomController) {
+        _customMonths.text = '12';
+      }
+    } else {
+      _presetMonths = null;
+      if (updateCustomController) {
+        _customMonths.text = '$months';
+      }
+    }
   }
 
   Future<void> _pickDate({required bool last}) async {
@@ -87,27 +108,111 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
     return int.tryParse(_customMonths.text.trim()) ?? 12;
   }
 
-  void _save() {
+  List<ServiceType> _optionsForCloud(List<ServiceType> all) {
+    final active = all.where((t) => t.active).toList();
+    final selectedId = _selectedTypeId;
+    if (selectedId != null &&
+        selectedId.isNotEmpty &&
+        !active.any((t) => t.id == selectedId)) {
+      final orphan = all.where((t) => t.id == selectedId);
+      return [...active, ...orphan];
+    }
+    return active;
+  }
+
+  void _onCloudTypeSelected(ServiceType type, {required bool applyDefaults}) {
+    setState(() {
+      _selectedTypeId = type.id;
+      _category = type.name;
+      if (applyDefaults) {
+        _applyRecurrenceMonths(type.defaultRecurrenceMonths);
+      }
+    });
+  }
+
+  void _save({required bool cloudMode}) {
     if (!_formKey.currentState!.validate()) return;
+
+    if (cloudMode) {
+      if (_selectedTypeId == null || _selectedTypeId!.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Selectează un tip de serviciu'),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+    } else if (_category.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Selectează un tip de serviciu'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     final existing = widget.initial;
     final revision = ServiceRevision(
       id: existing?.id ?? 'r_${DateTime.now().millisecondsSinceEpoch}',
       customerId: widget.customerId,
+      serviceTypeId: cloudMode ? _selectedTypeId : existing?.serviceTypeId,
       title: _title.text.trim(),
-      category: _category,
+      category: _category.trim(),
       location: existing?.location ?? '',
       lastInspectionDate: _last,
       nextInspectionDate: _next,
       recurrenceMonths: _recurrenceMonths,
       notes: _notes.text.trim(),
       contacted: existing?.contacted ?? false,
+      companyId: existing?.companyId,
+      operationalStatus:
+          existing?.operationalStatus ?? OperationalStatus.scheduled,
+      assignedUserId: existing?.assignedUserId,
     );
     Navigator.of(context).pop(revision);
   }
 
   @override
   Widget build(BuildContext context) {
+    final cloud = ref.watch(supabaseConfiguredProvider);
+    final typesState = ref.watch(serviceTypesProvider);
     final width = MediaQuery.sizeOf(context).width;
+
+    // Resolve initial selection once types load (edit / create defaults).
+    if (cloud &&
+        !typesState.loading &&
+        typesState.items.isNotEmpty &&
+        !_didResolveInitialType) {
+      final options = _optionsForCloud(typesState.items);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _didResolveInitialType) return;
+        setState(() {
+          _didResolveInitialType = true;
+          if (_selectedTypeId == null && !_isEditing && options.isNotEmpty) {
+            _onCloudTypeSelected(options.first, applyDefaults: true);
+          } else if ((_selectedTypeId == null || _selectedTypeId!.isEmpty) &&
+              _isEditing &&
+              _category.isNotEmpty) {
+            final match =
+                typesState.items.where((t) => t.name == _category).toList();
+            if (match.isNotEmpty) {
+              _selectedTypeId = match.first.id;
+              _category = match.first.name;
+            }
+          } else if (_selectedTypeId != null) {
+            final match = typesState.items
+                .where((t) => t.id == _selectedTypeId)
+                .toList();
+            if (match.isNotEmpty) {
+              _category = match.first.name;
+            }
+          }
+        });
+      });
+    }
+
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       child: ConstrainedBox(
@@ -148,24 +253,90 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        DropdownButtonFormField<String>(
-                          // ignore: deprecated_member_use
-                          value: _category,
-                          decoration: const InputDecoration(
-                            labelText: 'Tip serviciu',
-                          ),
-                          items: [
-                            for (final c in {
-                              ...MockData.serviceCategories,
-                              _category,
-                            })
-                              DropdownMenuItem(value: c, child: Text(c)),
+                        if (cloud) ...[
+                          if (typesState.loading)
+                            const Padding(
+                              padding: EdgeInsets.symmetric(vertical: 12),
+                              child: Center(child: CircularProgressIndicator()),
+                            )
+                          else if (_optionsForCloud(typesState.items).isEmpty)
+                            const Text(
+                              'Nu există tipuri de servicii active. '
+                              'Adaugă unul în Setări.',
+                              style: TextStyle(color: Colors.redAccent),
+                            )
+                          else
+                            DropdownButtonFormField<String>(
+                              // ignore: deprecated_member_use
+                              value: _optionsForCloud(typesState.items)
+                                      .any((t) => t.id == _selectedTypeId)
+                                  ? _selectedTypeId
+                                  : null,
+                              decoration: const InputDecoration(
+                                labelText: 'Tip serviciu',
+                              ),
+                              items: [
+                                for (final t
+                                    in _optionsForCloud(typesState.items))
+                                  DropdownMenuItem(
+                                    value: t.id,
+                                    child: Text(
+                                      t.active ? t.name : '${t.name} (inactiv)',
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (id) {
+                                if (id == null) return;
+                                final type = typesState.items
+                                    .firstWhere((t) => t.id == id);
+                                _onCloudTypeSelected(
+                                  type,
+                                  applyDefaults: true,
+                                );
+                              },
+                              validator: (v) =>
+                                  (v == null || v.isEmpty) ? 'Obligatoriu' : null,
+                            ),
+                          if (_isEditing &&
+                              (_selectedTypeId == null ||
+                                  _selectedTypeId!.isEmpty) &&
+                              _category.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            Text(
+                              'Revizie veche fără tip asociat. Categoria actuală: $_category. '
+                              'Selectează un tip pentru a o asocia.',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF64748B),
+                              ),
+                            ),
                           ],
-                          onChanged: (v) {
-                            if (v == null) return;
-                            setState(() => _category = v);
-                          },
-                        ),
+                        ] else
+                          DropdownButtonFormField<String>(
+                            // ignore: deprecated_member_use
+                            value: _category.isEmpty
+                                ? MockData.serviceCategories.first
+                                : ({
+                                    ...MockData.serviceCategories,
+                                    _category,
+                                  }.contains(_category)
+                                    ? _category
+                                    : MockData.serviceCategories.first),
+                            decoration: const InputDecoration(
+                              labelText: 'Tip serviciu',
+                            ),
+                            items: [
+                              for (final c in {
+                                ...MockData.serviceCategories,
+                                if (_category.isNotEmpty) _category,
+                              })
+                                DropdownMenuItem(value: c, child: Text(c)),
+                            ],
+                            onChanged: (v) {
+                              if (v == null) return;
+                              setState(() => _category = v);
+                            },
+                          ),
                         const SizedBox(height: 12),
                         TextFormField(
                           controller: _title,
@@ -207,8 +378,14 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
                           items: const [
                             DropdownMenuItem(value: 3, child: Text('3 luni')),
                             DropdownMenuItem(value: 6, child: Text('6 luni')),
-                            DropdownMenuItem(value: 12, child: Text('12 luni')),
-                            DropdownMenuItem(value: 24, child: Text('24 luni')),
+                            DropdownMenuItem(
+                              value: 12,
+                              child: Text('12 luni'),
+                            ),
+                            DropdownMenuItem(
+                              value: 24,
+                              child: Text('24 luni'),
+                            ),
                             DropdownMenuItem(
                               value: null,
                               child: Text('Personalizat'),
@@ -248,7 +425,7 @@ class _AddRevisionDialogState extends State<AddRevisionDialog> {
                 ),
                 const SizedBox(height: 20),
                 FilledButton(
-                  onPressed: _save,
+                  onPressed: () => _save(cloudMode: cloud),
                   child: Text(
                     _isEditing ? 'Salvează modificările' : 'Salvează revizie',
                   ),

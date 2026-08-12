@@ -2,6 +2,13 @@
 String mapAuthErrorToMessage(Object error) => mapAppErrorToMessage(error);
 
 String mapAppErrorToMessage(Object error) {
+  if (error is StateError) {
+    final msg = error.message;
+    if (msg.contains('Dezactivează') || msg.contains('Profilul')) {
+      return msg;
+    }
+  }
+
   final raw = error.toString().toLowerCase();
 
   if (raw.contains('invalid login credentials') ||

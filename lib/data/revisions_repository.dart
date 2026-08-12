@@ -42,12 +42,15 @@ class RevisionsRepository {
     required String companyId,
     required ServiceRevision draft,
   }) async {
-    final typeId = draft.serviceTypeId ??
-        await _serviceTypes.ensureByName(
-          companyId: companyId,
-          name: draft.category,
-          defaultRecurrenceMonths: draft.recurrenceMonths,
-        );
+    final typeId = draft.serviceTypeId?.trim().isNotEmpty == true
+        ? draft.serviceTypeId
+        : (draft.category.trim().isEmpty
+            ? null
+            : await _serviceTypes.ensureByName(
+                companyId: companyId,
+                name: draft.category,
+                defaultRecurrenceMonths: draft.recurrenceMonths,
+              ));
 
     final payload = draft.toSupabaseJson(includeId: false)
       ..['company_id'] = companyId
@@ -66,12 +69,15 @@ class RevisionsRepository {
     required String companyId,
     required ServiceRevision revision,
   }) async {
-    final typeId = revision.serviceTypeId ??
-        await _serviceTypes.ensureByName(
-          companyId: companyId,
-          name: revision.category,
-          defaultRecurrenceMonths: revision.recurrenceMonths,
-        );
+    final typeId = revision.serviceTypeId?.trim().isNotEmpty == true
+        ? revision.serviceTypeId
+        : (revision.category.trim().isEmpty
+            ? null
+            : await _serviceTypes.ensureByName(
+                companyId: companyId,
+                name: revision.category,
+                defaultRecurrenceMonths: revision.recurrenceMonths,
+              ));
 
     final payload = revision.toSupabaseJson(includeId: false)
       ..remove('company_id')

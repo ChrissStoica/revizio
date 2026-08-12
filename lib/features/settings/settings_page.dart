@@ -6,6 +6,8 @@ import '../../core/widgets/common_widgets.dart';
 import '../../navigation/app_router.dart';
 import '../../navigation/app_shell.dart';
 import '../../providers/auth_providers.dart';
+import '../../providers/service_types_providers.dart';
+import 'widgets/service_types_settings_section.dart';
 
 class SettingsPage extends ConsumerWidget {
   const SettingsPage({super.key});
@@ -18,6 +20,19 @@ class SettingsPage extends ConsumerWidget {
     final company = ref.watch(currentCompanyProvider).value;
     final user = ref.watch(currentUserProvider);
 
+    ref.listen(serviceTypesProvider, (previous, next) {
+      if (next.errorMessage != null &&
+          next.errorMessage != previous?.errorMessage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(next.errorMessage!),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        ref.read(serviceTypesProvider.notifier).clearError();
+      }
+    });
+
     return ColoredBox(
       color: AppColors.surface,
       child: ListView(
@@ -25,7 +40,7 @@ class SettingsPage extends ConsumerWidget {
         children: [
           const PageHeader(
             title: 'Setări',
-            subtitle: 'Cont, firmă și preferințe.',
+            subtitle: 'Cont, firmă și tipuri de servicii.',
           ),
           const SizedBox(height: 24),
           SectionCard(
@@ -73,6 +88,8 @@ class SettingsPage extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 16),
+          const ServiceTypesSettingsSection(),
+          const SizedBox(height: 16),
           SectionCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -83,8 +100,7 @@ class SettingsPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'Notificările și tipurile de servicii vor fi disponibile '
-                  'în etapele următoare.',
+                  'Notificările vor fi disponibile în etapele următoare.',
                   style: TextStyle(color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 20),

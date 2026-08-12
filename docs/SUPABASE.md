@@ -59,6 +59,17 @@ Register → trigger creează company + profile admin. Session restore + redirec
 5. Verifică RLS On  
 6. `flutter run --dart-define=...`
 
+## Tipuri de servicii
+
+- CRUD în **Setări → Tipuri de servicii**
+- Formularul de revizie folosește tipurile **active** din Supabase
+- La selectarea tipului, periodicitatea se precompletează (editabilă)
+- Ștergerea e blocată dacă tipul e folosit (preferă dezactivare)
+- Cont nou: 5 tipuri default per firmă (editabile), **fără** clienți/revizii demo
+
+Migration: `20260812080000_service_types_defaults.sql`
+(`service_type_id` nullable + seed defaults + RPC `ensure_default_service_types`)
+
 ## Ce nu e inclus încă
 
-UI service types, istoric, notificări, Storage, invitații, plăți.
+Flux operațional, istoric, notificări, Storage, invitații, plăți.
