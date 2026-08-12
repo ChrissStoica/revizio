@@ -1,6 +1,9 @@
 import '../models/customer.dart';
 import '../models/service_revision.dart';
 
+/// Demo seed data for **local-only** development/tests (no Supabase).
+/// Never auto-seeded into cloud accounts.
+///
 /// Reference "today" aligned with demo dates (Aug 12, 2026).
 /// Status/days remaining use `DateTime.now()` at runtime.
 class MockData {
