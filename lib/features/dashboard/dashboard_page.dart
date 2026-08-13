@@ -107,17 +107,20 @@ class DashboardPage extends ConsumerWidget {
                     customerOf: findCustomer,
                     onViewCustomer: (customerId) =>
                         context.go('/customers/$customerId'),
-                    onMarkContacted: (revisionId) {
-                      ref
-                          .read(appStateProvider.notifier)
-                          .markRevisionContacted(revisionId);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Revizie marcată ca contactată ✓'),
-                          behavior: SnackBarBehavior.floating,
-                          duration: Duration(seconds: 2),
-                        ),
-                      );
+                    onMarkContacted: (revisionId) async {
+                      try {
+                        await ref
+                            .read(appStateProvider.notifier)
+                            .markRevisionContacted(revisionId);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Revizie marcată ca contactată ✓'),
+                            behavior: SnackBarBehavior.floating,
+                            duration: Duration(seconds: 2),
+                          ),
+                        );
+                      } catch (_) {}
                     },
                     onSchedule: (revision) {
                       ScaffoldMessenger.of(context).showSnackBar(

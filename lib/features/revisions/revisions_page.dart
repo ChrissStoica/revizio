@@ -6,11 +6,12 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatters.dart';
 import '../../core/utils/revision_status.dart';
 import '../../core/widgets/common_widgets.dart';
-import '../../data/mock_data.dart';
 import '../../models/customer.dart';
 import '../../models/service_revision.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/auth_providers.dart';
+import '../../providers/service_types_providers.dart';
 
 enum RevisionFilter {
   all,
@@ -85,8 +86,19 @@ class _RevisionsPageState extends ConsumerState<RevisionsPage> {
   Widget build(BuildContext context) {
     final customers = ref.watch(customersProvider);
     final revisions = ref.watch(revisionsProvider);
+    final cloud = ref.watch(supabaseConfiguredProvider);
+    final serviceTypes = ref.watch(allServiceTypesProvider);
     final filtered = _applyFilters(revisions, customers);
     final padding = contentPaddingFor(context);
+
+    final typeFilterOptions = <String>{
+      if (cloud)
+        ...serviceTypes.map((t) => t.name)
+      else
+        ...revisions.map((r) => r.category),
+      ...revisions.map((r) => r.category),
+    }.where((n) => n.trim().isNotEmpty).toList()
+      ..sort();
 
     return ColoredBox(
       color: AppColors.surface,
@@ -140,7 +152,7 @@ class _RevisionsPageState extends ConsumerState<RevisionsPage> {
                     value: null,
                     child: Text('Toate tipurile'),
                   ),
-                  for (final c in MockData.serviceCategories)
+                  for (final c in typeFilterOptions)
                     DropdownMenuItem(value: c, child: Text(c)),
                 ],
                 onChanged: (v) => setState(() => _category = v),

@@ -61,14 +61,18 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
       builder: (context) => const AddCustomerDialog(),
     );
     if (created == null) return;
-    ref.read(appStateProvider.notifier).addCustomer(created);
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Client adăugat: ${created.companyName}'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+    try {
+      await ref.read(appStateProvider.notifier).addCustomer(created);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Client adăugat: ${created.companyName}'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } catch (_) {
+      // Error snackbar is shown via appStateProvider listener.
+    }
   }
 
   @override
