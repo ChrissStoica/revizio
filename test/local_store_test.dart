@@ -3,7 +3,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:revizio/data/local_store.dart';
 import 'package:revizio/models/customer.dart';
-import 'package:revizio/models/service_revision.dart';
+import 'package:revizio/models/inspection_operational_status.dart';
+import 'package:revizio/models/service_inspection.dart';
+import 'package:revizio/models/tracked_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -20,13 +22,13 @@ void main() {
       expect(store.isCloudMigrationDone('company-b'), isFalse);
     });
 
-    test('detects persisted business data without mock fallback', () async {
+    test('detects persisted workflow data without mock fallback', () async {
       SharedPreferences.setMockInitialValues({});
       final store = await LocalStore.create();
       expect(store.hasPersistedBusinessData, isFalse);
       expect(store.loadCustomersRaw(), isEmpty);
 
-      await store.saveAll(
+      await store.saveWorkflow(
         customers: const [
           Customer(
             id: 'c1',
@@ -38,23 +40,30 @@ void main() {
             city: 'Sibiu',
           ),
         ],
-        revisions: [
-          ServiceRevision(
-            id: 'r1',
+        trackedServices: const [
+          TrackedService(
+            id: 'ts1',
             customerId: 'c1',
-            title: 'Rev',
-            category: 'Tip',
+            title: 'Serviciu',
             location: 'Sibiu',
-            lastInspectionDate: DateTime(2026, 1, 1),
-            nextInspectionDate: DateTime(2026, 8, 1),
             recurrenceMonths: 12,
+            serviceTypeName: 'Tip',
+          ),
+        ],
+        inspections: [
+          ServiceInspection(
+            id: 'i1',
+            trackedServiceId: 'ts1',
+            dueDate: DateTime(2026, 8, 1),
+            status: InspectionOperationalStatus.toContact,
           ),
         ],
       );
 
       expect(store.hasPersistedBusinessData, isTrue);
       expect(store.loadCustomersRaw(), hasLength(1));
-      expect(store.loadRevisionsRaw(), hasLength(1));
+      expect(store.loadTrackedServicesRaw(), hasLength(1));
+      expect(store.loadInspectionsRaw(), hasLength(1));
     });
   });
 }

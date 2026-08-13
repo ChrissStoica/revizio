@@ -10,6 +10,7 @@ import '../features/auth/register_page.dart';
 import '../features/calendar/calendar_page.dart';
 import '../features/customers/customer_detail_page.dart';
 import '../features/customers/customers_page.dart';
+import '../features/customers/tracked_service_detail_page.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/revisions/revisions_page.dart';
 import '../features/settings/settings_page.dart';
@@ -89,6 +90,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     child: CustomerDetailPage(customerId: id),
                   );
                 },
+                routes: [
+                  GoRoute(
+                    path: 'services/:serviceId',
+                    pageBuilder: (context, state) {
+                      final customerId = state.pathParameters['id']!;
+                      final serviceId = state.pathParameters['serviceId']!;
+                      return NoTransitionPage(
+                        child: TrackedServiceDetailPage(
+                          customerId: customerId,
+                          serviceId: serviceId,
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ),
             ],
           ),
@@ -172,6 +188,7 @@ int selectedNavIndex(String location) {
 }
 
 String pageTitleForLocation(String location) {
+  if (location.contains('/services/')) return 'Detalii serviciu';
   if (location.startsWith('/customers/')) return 'Detalii client';
   if (location.startsWith('/customers')) return 'Clienți';
   if (location.startsWith('/revisions')) return 'Revizii';

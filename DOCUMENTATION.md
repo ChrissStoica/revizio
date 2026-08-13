@@ -62,52 +62,36 @@ Revizio ajută o firmă de service să:
 ```
 lib/
   main.dart
-  models/                   # Customer, ServiceRevision, Company, UserProfile, ServiceType
+  models/                   # Customer, TrackedService, ServiceInspection, …
   data/
     local_store.dart
-    mock_data.dart
-    auth_repository.dart
+    tracked_services_repository.dart
+    service_inspections_repository.dart
     customers_repository.dart
-    revisions_repository.dart
     service_types_repository.dart
     local_data_migration.dart
-  providers/
-    app_providers.dart
-    auth_providers.dart
-    service_types_providers.dart
+    …
+  providers/                # app, auth, service types
+  features/                 # auth, dashboard, customers, revisions, calendar, settings
   navigation/
-    app_router.dart
-    app_shell.dart
-  features/
-    auth/
-    dashboard/
-    customers/
-    revisions/
-    calendar/
-    settings/
-  core/
-    supabase/
-    auth/
-    theme/
-    utils/
-    widgets/
 
 supabase/migrations/
   20260812060000_initial_schema.sql
   20260812070000_auth_onboarding.sql
   20260812080000_service_types_defaults.sql
+  20260813060000_tracked_services_inspections.sql
 ```
 
 **Flux de date (cloud):**
 
 1. Bootstrap Supabase dacă există `SUPABASE_URL` + `SUPABASE_ANON_KEY`.
 2. Auth session → profil + `company_id`.
-3. Repository-urile încarcă clienți / revizii / tipuri din Supabase (filtrate RLS pe firmă).
+3. Repository-urile încarcă clienți / tracked services / inspections / tipuri (RLS pe firmă).
 4. La primul login pe firmă goală, opțional se migrează datele locale o singură dată.
 
 **Flux de date (local):**
 
-1. `LocalStore.loadOrSeed()` — seed din `MockData` dacă nu există date.
+1. `LocalStore.loadOrSeed()` — seed din `MockData` convertit la noul model.
 2. `AppStateNotifier` persistă mutațiile în SharedPreferences.
 
 ---
@@ -125,21 +109,34 @@ supabase/migrations/
 | `phone` / `email` / `address` / `city` | Contact |
 | `notes` | Observații |
 
-### Revizie (`ServiceRevision`)
+### Serviciu urmărit (`TrackedService`)
+
+Serviciul recurent al unui client (ex. împământare depozit, 12 luni).
 
 | Câmp | Descriere |
 |---|---|
-| `id` | Identificator unic |
-| `customerId` | Client asociat |
-| `serviceTypeId` | Tip serviciu (poate fi null în cloud) |
-| `title` | Denumire / identificator |
-| `category` | Nume tip serviciu (afișare / fallback local) |
-| `location` | Locație |
-| `lastInspectionDate` / `nextInspectionDate` | Date verificare |
-| `recurrenceMonths` | Periodicitate în luni |
-| `notes` | Observații |
-| `contacted` | Contactat pentru scadență |
-| `operationalStatus` | Status operațional (schema DB; flux UI încă limitat) |
+| `customerId` / `serviceTypeId` | Legături |
+| `title` / `location` | Identificare |
+| `recurrenceMonths` / `notificationDays` | Periodicitate + prag notificare |
+| `active` | Dacă e urmărit activ |
+
+### Inspecție (`ServiceInspection`)
+
+O execuție concretă din istoric / ciclul curent.
+
+| Câmp | Descriere |
+|---|---|
+| `trackedServiceId` | Serviciul părinte |
+| `dueDate` | Scadență |
+| `scheduledDate` | Programare (opțional) |
+| `completedDate` | Data efectuării |
+| `status` | Operațional: `toContact` → `contacted` → `scheduled` → `completed` |
+| `contactNotes` / `notes` | Observații |
+
+Statusul **temporal** (`expired` / `urgent` / …) se calculează pe `dueDate` și e separat de cel operațional.
+
+După `completed`, se creează automat o nouă inspecție `toContact` cu
+`dueDate = completedDate + recurrenceMonths`. Istoricul rămâne.
 
 ### Tip serviciu (`ServiceType`)
 
@@ -147,12 +144,16 @@ supabase/migrations/
 |---|---|
 | `name` | Nume tip |
 | `defaultRecurrenceMonths` | Periodicitate implicită |
-| `defaultNotificationDays` | Zile înainte de notificare (pregătit) |
-| `active` | Dacă apare în formularul de revizie |
+| `defaultNotificationDays` | Zile înainte de notificare |
+| `active` | Dacă apare în formularul de serviciu |
 
 ### Firmă / profil (`Company`, `UserProfile`)
 
 Multi-tenant: fiecare user are un profil legat de o firmă; roluri: `admin`, `technician`, `operator`.
+
+### Legacy (`ServiceRevision`)
+
+Modelul vechi plat rămâne pentru compatibilitate / migrare; UI-ul folosește TrackedService + ServiceInspection.
 
 ---
 
@@ -160,14 +161,14 @@ Multi-tenant: fiecare user are un profil legat de o firmă; roluri: `admin`, `te
 
 ### Mod local (fără dart-define)
 
-- Chei SharedPreferences: `revizio_customers`, `revizio_revisions`.
-- Primul launch: seed din `MockData`.
-- CRUD local; la ștergerea unui client se șterg și reviziile asociate.
+- Chei SharedPreferences: `revizio_customers`, `revizio_tracked_services`, `revizio_service_inspections` (plus legacy `revizio_revisions`).
+- Primul launch: seed din `MockData`, convertit la TrackedService + ServiceInspection.
+- CRUD local; ștergerea unui client / serviciu cascadează inspecțiile.
 
 ### Mod cloud (Supabase configurat)
 
 - Sursa de adevăr: Postgres + RLS pe `company_id`.
-- Cont nou: **0** clienți / **0** revizii; tipuri default create la onboarding.
+- Cont nou: **0** clienți / **0** servicii; tipuri default la onboarding.
 - Migrare one-time din local: `LocalDataMigration` + flag `revizio_cloud_migrated_v1_<companyId>`.
 
 ---
@@ -190,34 +191,33 @@ Ecrane: Login, Register, Forgot password (`lib/features/auth/`).
 
 ### Dashboard (`/`)
 
-- KPI-uri: expirate, în 7 zile, în 30 zile, număr clienți.
-- Listă **„Necesită atenție”**; acțiuni: vezi client, marchează contactat; „Programează” rămâne demo.
+- KPI-uri pe inspecțiile curente deschise.
+- **Necesită atenție**: acțiuni după status (Contactează / Programează / Efectuat).
 
 ### Clienți (`/customers`, `/customers/:id`)
 
-- Listă + căutare; CRUD client; CRUD revizii pe client; confirmare la ștergere.
+- Listă + căutare; CRUD client.
+- **Servicii urmărite** pe client; rută detalii serviciu cu istoric.
 
 ### Revizii (`/revisions`)
 
-- Filtre temporal + tip serviciu + căutare; navigare la client.
+- Filtre temporale + operaționale + tip serviciu + căutare.
 
 ### Calendar (`/calendar`)
 
-- Lună pe `nextInspectionDate`; selecție zi → listă; detalii + link client.
+- Scadențe și programări (evenimente distincte pe zile).
 
 ### Setări (`/settings`)
 
-- Tipuri de servicii: listă, adăugare, editare, activ/inactiv, ștergere (blocată dacă e folosit).
-- Logout.
-- Profil firmă / notificări: încă placeholder (switch-uri fără persist real).
+- Tipuri de servicii CRUD; logout; placeholder profil/notificări.
 
 ---
 
-## 8. Statusuri revizii
+## 8. Statusuri
 
-Calculat față de azi și `nextInspectionDate`:
+**Temporal** (pe `dueDate`):
 
-| Zile până la scadență | Status | Etichetă UI |
+| Zile | Status | Etichetă UI |
 |---|---|---|
 | &lt; 0 | `expired` | Expirat |
 | 0–7 | `urgent` | Urgent |
@@ -225,13 +225,13 @@ Calculat față de azi și `nextInspectionDate`:
 | 31–90 | `upcoming` | Programare recomandată |
 | &gt; 90 | `active` | Activ |
 
-Statusul din lista de clienți = statusul **celei mai apropiate** scadențe a acelui client.
+**Operațional** (pe inspecție): De contactat → Contactat → Programat → Efectuat.
 
 ---
 
 ## 9. Navigare și layout responsive
 
-Rute business: `/`, `/customers`, `/customers/:id`, `/revisions`, `/calendar`, `/settings`.  
+Rute business: `/`, `/customers`, `/customers/:id`, `/customers/:id/services/:serviceId`, `/revisions`, `/calendar`, `/settings`.  
 Rute auth: login / register / forgot-password.
 
 | Lățime | Shell |
@@ -246,9 +246,10 @@ Rute auth: login / register / forgot-password.
 
 Pe un proiect **nou**, aplică migrările în ordine:
 
-1. `20260812060000_initial_schema.sql` — creează inclusiv `public.service_revisions`
+1. `20260812060000_initial_schema.sql`
 2. `20260812070000_auth_onboarding.sql`
 3. `20260812080000_service_types_defaults.sql`
+4. `20260813060000_tracked_services_inspections.sql` — `tracked_services` + `service_inspections`
 
 Vezi [docs/SUPABASE.md](docs/SUPABASE.md) pentru detalii, pași Dashboard și note de siguranță.
 
@@ -256,8 +257,6 @@ Vezi [docs/SUPABASE.md](docs/SUPABASE.md) pentru detalii, pași Dashboard și no
 
 ## 11. Ce nu este implementat încă
 
-- Flux operațional complet (De contactat → Contactat → Programat → Efectuat)
-- Istoric revizii + generare automată următoarei scadențe
 - Notificări email / push
 - Documente / Storage
 - Invitații utilizatori și UI avansat de roluri
@@ -278,7 +277,7 @@ flutter run -d chrome
 
 ### Cloud
 
-1. Creează proiect Supabase și rulează cele **3** migrations (vezi [docs/SUPABASE.md](docs/SUPABASE.md)).
+1. Creează proiect Supabase și rulează cele **4** migrations (vezi [docs/SUPABASE.md](docs/SUPABASE.md)).
 2. Activează Email auth + Redirect URLs.
 3. Rulează:
 

@@ -4,13 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/auth/auth_error_mapper.dart';
 import '../core/supabase/supabase_config.dart';
+import '../core/utils/date_math.dart';
 import '../data/customers_repository.dart';
 import '../data/local_data_migration.dart';
 import '../data/local_store.dart';
-import '../data/revisions_repository.dart';
+import '../data/service_inspections_repository.dart';
 import '../data/service_types_repository.dart';
+import '../data/tracked_services_repository.dart';
 import '../models/customer.dart';
-import '../models/service_revision.dart';
+import '../models/inspection_operational_status.dart';
+import '../models/service_inspection.dart';
+import '../models/tracked_service.dart';
+import '../models/tracked_service_overview.dart';
 import 'auth_providers.dart';
 
 /// Must be overridden in [main] (and tests) with a ready [LocalStore].
@@ -24,8 +29,18 @@ final customersRepositoryProvider = Provider<CustomersRepository>((ref) {
   return CustomersRepository();
 });
 
-final revisionsRepositoryProvider = Provider<RevisionsRepository>((ref) {
-  return RevisionsRepository();
+final trackedServicesRepositoryProvider =
+    Provider<TrackedServicesRepository>((ref) {
+  return TrackedServicesRepository(
+    localStore: ref.watch(localStoreProvider),
+  );
+});
+
+final serviceInspectionsRepositoryProvider =
+    Provider<ServiceInspectionsRepository>((ref) {
+  return ServiceInspectionsRepository(
+    localStore: ref.watch(localStoreProvider),
+  );
 });
 
 final serviceTypesRepositoryProvider = Provider<ServiceTypesRepository>((ref) {
@@ -35,7 +50,8 @@ final serviceTypesRepositoryProvider = Provider<ServiceTypesRepository>((ref) {
 class AppState {
   const AppState({
     required this.customers,
-    required this.revisions,
+    required this.trackedServices,
+    required this.inspections,
     this.loading = false,
     this.saving = false,
     this.errorMessage,
@@ -44,18 +60,24 @@ class AppState {
   });
 
   final List<Customer> customers;
-  final List<ServiceRevision> revisions;
+  final List<TrackedService> trackedServices;
+  final List<ServiceInspection> inspections;
   final bool loading;
   final bool saving;
   final String? errorMessage;
   final String? migrationMessage;
   final bool usesCloud;
 
-  static const empty = AppState(customers: [], revisions: []);
+  static const empty = AppState(
+    customers: [],
+    trackedServices: [],
+    inspections: [],
+  );
 
   AppState copyWith({
     List<Customer>? customers,
-    List<ServiceRevision>? revisions,
+    List<TrackedService>? trackedServices,
+    List<ServiceInspection>? inspections,
     bool? loading,
     bool? saving,
     String? errorMessage,
@@ -66,7 +88,8 @@ class AppState {
   }) {
     return AppState(
       customers: customers ?? this.customers,
-      revisions: revisions ?? this.revisions,
+      trackedServices: trackedServices ?? this.trackedServices,
+      inspections: inspections ?? this.inspections,
       loading: loading ?? this.loading,
       saving: saving ?? this.saving,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
@@ -84,10 +107,10 @@ class AppStateNotifier extends Notifier<AppState> {
   LocalStore get _local => ref.read(localStoreProvider);
   CustomersRepository get _customersRepo =>
       ref.read(customersRepositoryProvider);
-  RevisionsRepository get _revisionsRepo =>
-      ref.read(revisionsRepositoryProvider);
-  ServiceTypesRepository get _serviceTypesRepo =>
-      ref.read(serviceTypesRepositoryProvider);
+  TrackedServicesRepository get _trackedRepo =>
+      ref.read(trackedServicesRepositoryProvider);
+  ServiceInspectionsRepository get _inspectionsRepo =>
+      ref.read(serviceInspectionsRepositoryProvider);
 
   bool get _cloudMode {
     return SupabaseConfig.isConfigured &&
@@ -102,7 +125,8 @@ class AppStateNotifier extends Notifier<AppState> {
     if (!cloudConfigured) {
       return AppState(
         customers: _local.loadCustomers(),
-        revisions: _local.loadRevisions(),
+        trackedServices: _local.loadTrackedServices(),
+        inspections: _local.loadInspections(),
         usesCloud: false,
       );
     }
@@ -116,7 +140,8 @@ class AppStateNotifier extends Notifier<AppState> {
 
     return const AppState(
       customers: [],
-      revisions: [],
+      trackedServices: [],
+      inspections: [],
       loading: true,
       usesCloud: true,
     );
@@ -138,8 +163,9 @@ class AppStateNotifier extends Notifier<AppState> {
       final migration = LocalDataMigration(
         localStore: _local,
         customersRepository: _customersRepo,
-        revisionsRepository: _revisionsRepo,
-        serviceTypesRepository: _serviceTypesRepo,
+        trackedServicesRepository: _trackedRepo,
+        inspectionsRepository: _inspectionsRepo,
+        serviceTypesRepository: ref.read(serviceTypesRepositoryProvider),
       );
       final result = await migration.migrateIfNeeded(profile.companyId);
       if (generation != _loadGeneration) return;
@@ -151,12 +177,14 @@ class AppStateNotifier extends Notifier<AppState> {
       }
 
       final customers = await _customersRepo.list();
-      final revisions = await _revisionsRepo.list();
+      final trackedServices = await _trackedRepo.list();
+      final inspections = await _inspectionsRepo.list();
       if (generation != _loadGeneration) return;
 
       state = AppState(
         customers: customers,
-        revisions: revisions,
+        trackedServices: trackedServices,
+        inspections: inspections,
         loading: false,
         usesCloud: true,
         migrationMessage: migrationMessage,
@@ -175,7 +203,8 @@ class AppStateNotifier extends Notifier<AppState> {
     if (!_cloudMode) {
       state = AppState(
         customers: _local.loadCustomers(),
-        revisions: _local.loadRevisions(),
+        trackedServices: _local.loadTrackedServices(),
+        inspections: _local.loadInspections(),
         usesCloud: false,
       );
       return;
@@ -185,188 +214,12 @@ class AppStateNotifier extends Notifier<AppState> {
     await _bootstrapCloud(generation);
   }
 
-  Future<void> addCustomer(Customer customer) async {
-    await _runMutation(() async {
-      if (_cloudMode) {
-        final companyId = await _requireCompanyId();
-        final created = await _customersRepo.create(
-          companyId: companyId,
-          draft: customer,
-        );
-        state = state.copyWith(
-          customers: [...state.customers, created],
-        );
-      } else {
-        final next = state.copyWith(
-          customers: [...state.customers, customer],
-        );
-        state = next;
-        await _local.saveAll(
-          customers: next.customers,
-          revisions: next.revisions,
-        );
-      }
-    });
-  }
-
-  Future<void> updateCustomer(Customer customer) async {
-    await _runMutation(() async {
-      if (_cloudMode) {
-        final updated = await _customersRepo.update(customer);
-        state = state.copyWith(
-          customers: [
-            for (final c in state.customers)
-              if (c.id == updated.id) updated else c,
-          ],
-        );
-      } else {
-        final next = state.copyWith(
-          customers: [
-            for (final c in state.customers)
-              if (c.id == customer.id) customer else c,
-          ],
-        );
-        state = next;
-        await _local.saveAll(
-          customers: next.customers,
-          revisions: next.revisions,
-        );
-      }
-    });
-  }
-
-  Future<void> deleteCustomer(String customerId) async {
-    await _runMutation(() async {
-      if (_cloudMode) {
-        await _customersRepo.delete(customerId);
-      }
-      final next = state.copyWith(
-        customers: [
-          for (final c in state.customers)
-            if (c.id != customerId) c,
-        ],
-        revisions: [
-          for (final r in state.revisions)
-            if (r.customerId != customerId) r,
-        ],
-      );
-      state = next;
-      if (!_cloudMode) {
-        await _local.saveAll(
-          customers: next.customers,
-          revisions: next.revisions,
-        );
-      }
-    });
-  }
-
-  Future<void> addRevision(ServiceRevision revision) async {
-    await _runMutation(() async {
-      if (_cloudMode) {
-        final companyId = await _requireCompanyId();
-        final created = await _revisionsRepo.create(
-          companyId: companyId,
-          draft: revision,
-        );
-        state = state.copyWith(
-          revisions: [...state.revisions, created],
-        );
-      } else {
-        final next = state.copyWith(
-          revisions: [...state.revisions, revision],
-        );
-        state = next;
-        await _local.saveAll(
-          customers: next.customers,
-          revisions: next.revisions,
-        );
-      }
-    });
-  }
-
-  Future<void> updateRevision(ServiceRevision revision) async {
-    await _runMutation(() async {
-      if (_cloudMode) {
-        final companyId = await _requireCompanyId();
-        final updated = await _revisionsRepo.update(
-          companyId: companyId,
-          revision: revision,
-        );
-        state = state.copyWith(
-          revisions: [
-            for (final r in state.revisions)
-              if (r.id == updated.id) updated else r,
-          ],
-        );
-      } else {
-        final next = state.copyWith(
-          revisions: [
-            for (final r in state.revisions)
-              if (r.id == revision.id) revision else r,
-          ],
-        );
-        state = next;
-        await _local.saveAll(
-          customers: next.customers,
-          revisions: next.revisions,
-        );
-      }
-    });
-  }
-
-  Future<void> deleteRevision(String revisionId) async {
-    await _runMutation(() async {
-      if (_cloudMode) {
-        await _revisionsRepo.delete(revisionId);
-      }
-      final next = state.copyWith(
-        revisions: [
-          for (final r in state.revisions)
-            if (r.id != revisionId) r,
-        ],
-      );
-      state = next;
-      if (!_cloudMode) {
-        await _local.saveAll(
-          customers: next.customers,
-          revisions: next.revisions,
-        );
-      }
-    });
-  }
-
-  Future<void> markRevisionContacted(String revisionId) async {
-    await _runMutation(() async {
-      if (_cloudMode) {
-        final updated = await _revisionsRepo.markContacted(revisionId);
-        state = state.copyWith(
-          revisions: [
-            for (final r in state.revisions)
-              if (r.id == updated.id) updated else r,
-          ],
-        );
-      } else {
-        final next = state.copyWith(
-          revisions: [
-            for (final r in state.revisions)
-              if (r.id == revisionId) r.copyWith(contacted: true) else r,
-          ],
-        );
-        state = next;
-        await _local.saveAll(
-          customers: next.customers,
-          revisions: next.revisions,
-        );
-      }
-    });
-  }
-
-  void clearError() {
-    state = state.copyWith(clearError: true);
-  }
-
-  void clearMigrationMessage() {
-    state = state.copyWith(clearMigrationMessage: true);
+  Future<void> _persistLocal(AppState next) {
+    return _local.saveWorkflow(
+      customers: next.customers,
+      trackedServices: next.trackedServices,
+      inspections: next.inspections,
+    );
   }
 
   Future<String> _requireCompanyId() async {
@@ -392,6 +245,326 @@ class AppStateNotifier extends Notifier<AppState> {
     }
   }
 
+  // ---------------------------------------------------------------------------
+  // Customers
+  // ---------------------------------------------------------------------------
+
+  Future<void> addCustomer(Customer customer) async {
+    await _runMutation(() async {
+      if (_cloudMode) {
+        final companyId = await _requireCompanyId();
+        final created = await _customersRepo.create(
+          companyId: companyId,
+          draft: customer,
+        );
+        state = state.copyWith(customers: [...state.customers, created]);
+      } else {
+        final next = state.copyWith(
+          customers: [...state.customers, customer],
+        );
+        state = next;
+        await _persistLocal(next);
+      }
+    });
+  }
+
+  Future<void> updateCustomer(Customer customer) async {
+    await _runMutation(() async {
+      if (_cloudMode) {
+        final updated = await _customersRepo.update(customer);
+        state = state.copyWith(
+          customers: [
+            for (final c in state.customers)
+              if (c.id == updated.id) updated else c,
+          ],
+        );
+      } else {
+        final next = state.copyWith(
+          customers: [
+            for (final c in state.customers)
+              if (c.id == customer.id) customer else c,
+          ],
+        );
+        state = next;
+        await _persistLocal(next);
+      }
+    });
+  }
+
+  Future<void> deleteCustomer(String customerId) async {
+    await _runMutation(() async {
+      if (_cloudMode) {
+        await _customersRepo.delete(customerId);
+      }
+      final remainingServices = [
+        for (final s in state.trackedServices)
+          if (s.customerId != customerId) s,
+      ];
+      final remainingIds = {for (final s in remainingServices) s.id};
+      final next = state.copyWith(
+        customers: [
+          for (final c in state.customers)
+            if (c.id != customerId) c,
+        ],
+        trackedServices: remainingServices,
+        inspections: [
+          for (final i in state.inspections)
+            if (remainingIds.contains(i.trackedServiceId)) i,
+        ],
+      );
+      state = next;
+      if (!_cloudMode) await _persistLocal(next);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Tracked services
+  // ---------------------------------------------------------------------------
+
+  Future<TrackedService> createTrackedService({
+    required TrackedService draft,
+    required DateTime lastInspectionDate,
+  }) async {
+    late TrackedService createdService;
+    await _runMutation(() async {
+      final firstDue = addCalendarMonths(
+        dateOnly(lastInspectionDate),
+        draft.recurrenceMonths,
+      );
+
+      if (_cloudMode) {
+        final companyId = await _requireCompanyId();
+        createdService = await _trackedRepo.create(
+          companyId: companyId,
+          draft: draft,
+        );
+        final inspection = await _inspectionsRepo.create(
+          companyId: companyId,
+          draft: ServiceInspection(
+            id: '',
+            companyId: companyId,
+            trackedServiceId: createdService.id,
+            dueDate: firstDue,
+            status: InspectionOperationalStatus.toContact,
+            notes: draft.notes,
+          ),
+        );
+        state = state.copyWith(
+          trackedServices: [...state.trackedServices, createdService],
+          inspections: [...state.inspections, inspection],
+        );
+      } else {
+        createdService = draft;
+        final inspection = ServiceInspection(
+          id: 'insp-${draft.id}',
+          trackedServiceId: draft.id,
+          dueDate: firstDue,
+          status: InspectionOperationalStatus.toContact,
+          notes: draft.notes,
+        );
+        final next = state.copyWith(
+          trackedServices: [...state.trackedServices, draft],
+          inspections: [...state.inspections, inspection],
+        );
+        state = next;
+        await _persistLocal(next);
+      }
+    });
+    return createdService;
+  }
+
+  Future<void> updateTrackedService(TrackedService service) async {
+    await _runMutation(() async {
+      if (_cloudMode) {
+        final companyId = await _requireCompanyId();
+        final updated = await _trackedRepo.update(
+          companyId: companyId,
+          service: service,
+        );
+        state = state.copyWith(
+          trackedServices: [
+            for (final s in state.trackedServices)
+              if (s.id == updated.id) updated else s,
+          ],
+        );
+      } else {
+        final next = state.copyWith(
+          trackedServices: [
+            for (final s in state.trackedServices)
+              if (s.id == service.id) service else s,
+          ],
+        );
+        state = next;
+        await _persistLocal(next);
+      }
+    });
+  }
+
+  Future<void> deleteTrackedService(String serviceId) async {
+    await _runMutation(() async {
+      if (_cloudMode) {
+        await _trackedRepo.delete(serviceId);
+      }
+      final next = state.copyWith(
+        trackedServices: [
+          for (final s in state.trackedServices)
+            if (s.id != serviceId) s,
+        ],
+        inspections: [
+          for (final i in state.inspections)
+            if (i.trackedServiceId != serviceId) i,
+        ],
+      );
+      state = next;
+      if (!_cloudMode) await _persistLocal(next);
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Operational workflow
+  // ---------------------------------------------------------------------------
+
+  Future<void> markInspectionContacted({
+    required String inspectionId,
+    String contactNotes = '',
+  }) async {
+    await _runMutation(() async {
+      final now = DateTime.now().toUtc();
+      if (_cloudMode) {
+        final companyId = await _requireCompanyId();
+        final updated = await _inspectionsRepo.markContacted(
+          companyId: companyId,
+          inspectionId: inspectionId,
+          contactNotes: contactNotes,
+          contactedAt: now,
+        );
+        state = state.copyWith(
+          inspections: [
+            for (final i in state.inspections)
+              if (i.id == updated.id) updated else i,
+          ],
+        );
+      } else {
+        final next = state.copyWith(
+          inspections: [
+            for (final i in state.inspections)
+              if (i.id == inspectionId)
+                i.copyWith(
+                  status: InspectionOperationalStatus.contacted,
+                  contactedAt: now,
+                  contactNotes: contactNotes,
+                )
+              else
+                i,
+          ],
+        );
+        state = next;
+        await _persistLocal(next);
+      }
+    });
+  }
+
+  Future<void> scheduleInspection({
+    required String inspectionId,
+    required DateTime scheduledDate,
+    String notes = '',
+  }) async {
+    await _runMutation(() async {
+      if (_cloudMode) {
+        final companyId = await _requireCompanyId();
+        final updated = await _inspectionsRepo.schedule(
+          companyId: companyId,
+          inspectionId: inspectionId,
+          scheduledDate: scheduledDate,
+          notes: notes,
+        );
+        state = state.copyWith(
+          inspections: [
+            for (final i in state.inspections)
+              if (i.id == updated.id) updated else i,
+          ],
+        );
+      } else {
+        final next = state.copyWith(
+          inspections: [
+            for (final i in state.inspections)
+              if (i.id == inspectionId)
+                i.copyWith(
+                  status: InspectionOperationalStatus.scheduled,
+                  scheduledDate: scheduledDate,
+                  notes: notes.trim().isEmpty ? i.notes : notes.trim(),
+                )
+              else
+                i,
+          ],
+        );
+        state = next;
+        await _persistLocal(next);
+      }
+    });
+  }
+
+  Future<void> completeInspection({
+    required String inspectionId,
+    required DateTime completedDate,
+    String notes = '',
+  }) async {
+    await _runMutation(() async {
+      final existing = state.inspections.firstWhere((i) => i.id == inspectionId);
+      final service = state.trackedServices.firstWhere(
+        (s) => s.id == existing.trackedServiceId,
+      );
+      final doneOn = dateOnly(completedDate);
+
+      if (_cloudMode) {
+        final companyId = await _requireCompanyId();
+        final result = await _inspectionsRepo.complete(
+          companyId: companyId,
+          inspection: existing,
+          service: service,
+          completedDate: doneOn,
+          notes: notes,
+        );
+        state = state.copyWith(
+          inspections: [
+            for (final i in state.inspections)
+              if (i.id == result.completed.id) result.completed else i,
+            result.next,
+          ],
+        );
+      } else {
+        final completed = existing.copyWith(
+          status: InspectionOperationalStatus.completed,
+          completedDate: doneOn,
+          notes: notes.trim().isEmpty ? existing.notes : notes.trim(),
+        );
+        final nextInspection = ServiceInspection(
+          id: 'insp-${service.id}-${doneOn.millisecondsSinceEpoch}',
+          trackedServiceId: service.id,
+          dueDate: addCalendarMonths(doneOn, service.recurrenceMonths),
+          status: InspectionOperationalStatus.toContact,
+        );
+        final next = state.copyWith(
+          inspections: [
+            for (final i in state.inspections)
+              if (i.id == completed.id) completed else i,
+            nextInspection,
+          ],
+        );
+        state = next;
+        await _persistLocal(next);
+      }
+    });
+  }
+
+  void clearError() {
+    state = state.copyWith(clearError: true);
+  }
+
+  void clearMigrationMessage() {
+    state = state.copyWith(clearMigrationMessage: true);
+  }
+
   Customer? customerById(String id) {
     try {
       return state.customers.firstWhere((c) => c.id == id);
@@ -400,10 +573,12 @@ class AppStateNotifier extends Notifier<AppState> {
     }
   }
 
-  List<ServiceRevision> revisionsForCustomer(String customerId) {
-    return state.revisions
-        .where((r) => r.customerId == customerId)
-        .toList(growable: false);
+  TrackedService? trackedServiceById(String id) {
+    try {
+      return state.trackedServices.firstWhere((s) => s.id == id);
+    } catch (_) {
+      return null;
+    }
   }
 }
 
@@ -414,8 +589,12 @@ final customersProvider = Provider<List<Customer>>((ref) {
   return ref.watch(appStateProvider).customers;
 });
 
-final revisionsProvider = Provider<List<ServiceRevision>>((ref) {
-  return ref.watch(appStateProvider).revisions;
+final trackedServicesProvider = Provider<List<TrackedService>>((ref) {
+  return ref.watch(appStateProvider).trackedServices;
+});
+
+final serviceInspectionsProvider = Provider<List<ServiceInspection>>((ref) {
+  return ref.watch(appStateProvider).inspections;
 });
 
 final businessLoadingProvider = Provider<bool>((ref) {
@@ -435,10 +614,65 @@ final customerByIdProvider = Provider.family<Customer?, String>((ref, id) {
   }
 });
 
-final revisionsForCustomerProvider =
-    Provider.family<List<ServiceRevision>, String>((ref, customerId) {
+final trackedServiceByIdProvider =
+    Provider.family<TrackedService?, String>((ref, id) {
+  try {
+    return ref.watch(trackedServicesProvider).firstWhere((s) => s.id == id);
+  } catch (_) {
+    return null;
+  }
+});
+
+final trackedServicesForCustomerProvider =
+    Provider.family<List<TrackedService>, String>((ref, customerId) {
   return ref
-      .watch(revisionsProvider)
-      .where((r) => r.customerId == customerId)
+      .watch(trackedServicesProvider)
+      .where((s) => s.customerId == customerId && s.active)
       .toList(growable: false);
+});
+
+final inspectionsForTrackedServiceProvider =
+    Provider.family<List<ServiceInspection>, String>((ref, serviceId) {
+  return historyForService(ref.watch(serviceInspectionsProvider), serviceId);
+});
+
+final trackedServiceOverviewsProvider = Provider<List<TrackedServiceOverview>>((
+  ref,
+) {
+  final customers = ref.watch(customersProvider);
+  final services = ref.watch(trackedServicesProvider);
+  final inspections = ref.watch(serviceInspectionsProvider);
+
+  Customer? customerOf(String id) {
+    try {
+      return customers.firstWhere((c) => c.id == id);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  return [
+    for (final service in services)
+      if (service.active)
+        TrackedServiceOverview(
+          service: service,
+          currentInspection: currentOpenInspection(inspections, service.id),
+          customer: customerOf(service.customerId),
+        ),
+  ];
+});
+
+final attentionOverviewsProvider = Provider<List<TrackedServiceOverview>>((
+  ref,
+) {
+  final items = ref.watch(trackedServiceOverviewsProvider).where((o) {
+    final days = o.daysRemaining;
+    return days != null && days <= 30;
+  }).toList()
+    ..sort((a, b) {
+      final ad = a.dueDate ?? DateTime.fromMillisecondsSinceEpoch(0);
+      final bd = b.dueDate ?? DateTime.fromMillisecondsSinceEpoch(0);
+      return ad.compareTo(bd);
+    });
+  return items;
 });

@@ -4,10 +4,10 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatters.dart';
-import '../../core/utils/revision_status.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/customer.dart';
-import '../../models/service_revision.dart';
+import '../../models/service_inspection.dart';
+import '../../models/tracked_service.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
 
@@ -32,6 +32,27 @@ DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 bool _isSameDay(DateTime a, DateTime b) =>
     a.year == b.year && a.month == b.month && a.day == b.day;
+
+enum CalendarEventKind { due, scheduled }
+
+class CalendarEvent {
+  const CalendarEvent({
+    required this.kind,
+    required this.date,
+    required this.service,
+    required this.inspection,
+    this.customer,
+  });
+
+  final CalendarEventKind kind;
+  final DateTime date;
+  final TrackedService service;
+  final ServiceInspection inspection;
+  final Customer? customer;
+
+  String get kindLabel =>
+      kind == CalendarEventKind.due ? 'Scadență' : 'Programare';
+}
 
 class CalendarPage extends ConsumerStatefulWidget {
   const CalendarPage({super.key});
@@ -72,80 +93,119 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     });
   }
 
-  Map<DateTime, List<ServiceRevision>> _revisionsByDay(
-    List<ServiceRevision> revisions,
-  ) {
-    final map = <DateTime, List<ServiceRevision>>{};
-    for (final revision in revisions) {
-      final key = _dateOnly(revision.nextInspectionDate);
-      map.putIfAbsent(key, () => []).add(revision);
+  List<CalendarEvent> _buildEvents({
+    required List<TrackedService> services,
+    required List<ServiceInspection> inspections,
+    required List<Customer> customers,
+  }) {
+    Customer? customerOf(String id) {
+      try {
+        return customers.firstWhere((c) => c.id == id);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    TrackedService? serviceOf(String id) {
+      try {
+        return services.firstWhere((s) => s.id == id);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final events = <CalendarEvent>[];
+    for (final inspection in inspections) {
+      if (!inspection.status.isOpen) continue;
+
+      final service = serviceOf(inspection.trackedServiceId);
+      if (service == null || !service.active) continue;
+      final customer = customerOf(service.customerId);
+
+      events.add(
+        CalendarEvent(
+          kind: CalendarEventKind.due,
+          date: _dateOnly(inspection.dueDate),
+          service: service,
+          inspection: inspection,
+          customer: customer,
+        ),
+      );
+
+      if (inspection.scheduledDate != null) {
+        events.add(
+          CalendarEvent(
+            kind: CalendarEventKind.scheduled,
+            date: _dateOnly(inspection.scheduledDate!),
+            service: service,
+            inspection: inspection,
+            customer: customer,
+          ),
+        );
+      }
+    }
+    return events;
+  }
+
+  Map<DateTime, List<CalendarEvent>> _eventsByDay(List<CalendarEvent> events) {
+    final map = <DateTime, List<CalendarEvent>>{};
+    for (final event in events) {
+      map.putIfAbsent(event.date, () => []).add(event);
     }
     for (final list in map.values) {
-      list.sort((a, b) => a.title.compareTo(b.title));
+      list.sort((a, b) {
+        final byKind = a.kind.index.compareTo(b.kind.index);
+        if (byKind != 0) return byKind;
+        return a.service.title.compareTo(b.service.title);
+      });
     }
     return map;
   }
 
-  List<ServiceRevision> _forSelectedDay(
-    Map<DateTime, List<ServiceRevision>> byDay,
-  ) {
-    return byDay[_selectedDay] ?? const [];
-  }
-
-  void _showRevisionDetails(
-    BuildContext context,
-    ServiceRevision revision,
-    Customer? customer,
-  ) {
-    final days = daysRemainingUntil(revision.nextInspectionDate);
-    final status = statusFromDaysRemaining(days);
+  void _showEventDetails(BuildContext context, CalendarEvent event) {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(revision.title),
+        title: Text(event.service.title),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (customer != null) ...[
-              Text('Client: ${customer.companyName}'),
+            if (event.customer != null) ...[
+              Text('Client: ${event.customer!.companyName}'),
               const SizedBox(height: 8),
             ],
-            Text('Categorie: ${revision.category}'),
+            Text('Tip eveniment: ${event.kindLabel}'),
             const SizedBox(height: 8),
-            Text('Locație: ${revision.location}'),
+            Text('Data: ${formatDate(event.date)}'),
+            if (event.kind == CalendarEventKind.scheduled &&
+                event.inspection.scheduledDate != null) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Ora: ${formatDateTime(event.inspection.scheduledDate!)}',
+              ),
+            ],
             const SizedBox(height: 8),
-            Text(
-              'Ultima verificare: ${formatDate(revision.lastInspectionDate)}',
-            ),
-            const SizedBox(height: 8),
-            Text(
-              'Următoarea verificare: ${formatDate(revision.nextInspectionDate)}',
-            ),
-            const SizedBox(height: 8),
-            Text('Periodicitate: ${revision.recurrenceMonths} luni'),
+            Text('Scadență: ${formatDate(event.inspection.dueDate)}'),
             const SizedBox(height: 8),
             Row(
               children: [
                 const Text('Status: '),
-                StatusBadge(status: status),
+                OperationalBadge(status: event.inspection.status),
               ],
             ),
-            if (revision.notes.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Text('Observații: ${revision.notes}'),
-            ],
           ],
         ),
         actions: [
-          if (customer != null)
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop();
-                context.go('/customers/${customer.id}');
-              },
-              child: const Text('Vezi client'),
-            ),
+          TextButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              context.go(
+                '/customers/${event.service.customerId}/services/${event.service.id}',
+              );
+            },
+            child: const Text('Vezi detalii'),
+          ),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
             child: const Text('Închide'),
@@ -157,19 +217,17 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
   @override
   Widget build(BuildContext context) {
-    final revisions = ref.watch(revisionsProvider);
     final customers = ref.watch(customersProvider);
-    final byDay = _revisionsByDay(revisions);
-    final selectedRevisions = _forSelectedDay(byDay);
+    final services = ref.watch(trackedServicesProvider);
+    final inspections = ref.watch(serviceInspectionsProvider);
+    final events = _buildEvents(
+      services: services,
+      inspections: inspections,
+      customers: customers,
+    );
+    final byDay = _eventsByDay(events);
+    final selected = byDay[_selectedDay] ?? const <CalendarEvent>[];
     final padding = contentPaddingFor(context);
-
-    Customer? customerOf(String id) {
-      try {
-        return customers.firstWhere((c) => c.id == id);
-      } catch (_) {
-        return null;
-      }
-    }
 
     return ColoredBox(
       color: AppColors.surface,
@@ -178,146 +236,152 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
         children: [
           PageHeader(
             title: 'Calendar',
-            subtitle: 'Revizii programate pe zile, pe baza datelor salvate.',
+            subtitle: 'Scadențe și programări pe lună.',
             actions: [
-              OutlinedButton.icon(
+              OutlinedButton(
                 onPressed: _goToToday,
-                icon: const Icon(Icons.today_outlined),
-                label: const Text('Azi'),
+                child: const Text('Azi'),
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            runSpacing: 8,
+            children: const [
+              _LegendDot(
+                color: AppColors.primary,
+                label: 'Scadență',
+              ),
+              _LegendDot(
+                color: Color(0xFF0D9488),
+                label: 'Programare',
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
           SectionCard(
             child: Column(
               children: [
-                _MonthHeader(
-                  month: _visibleMonth,
-                  onPrevious: _previousMonth,
-                  onNext: _nextMonth,
+                Row(
+                  children: [
+                    IconButton(
+                      onPressed: _previousMonth,
+                      icon: const Icon(Icons.chevron_left),
+                    ),
+                    Expanded(
+                      child: Text(
+                        '${_monthNamesRo[_visibleMonth.month - 1]} ${_visibleMonth.year}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: _nextMonth,
+                      icon: const Icon(Icons.chevron_right),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 16),
-                _WeekdayHeader(),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    for (final label in _weekdayLabels)
+                      Expanded(
+                        child: Center(
+                          child: Text(
+                            label,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 8),
                 _MonthGrid(
                   visibleMonth: _visibleMonth,
                   selectedDay: _selectedDay,
-                  revisionsByDay: byDay,
-                  onSelectDay: (day) {
-                    setState(() {
-                      _selectedDay = day;
-                      if (day.month != _visibleMonth.month ||
-                          day.year != _visibleMonth.year) {
-                        _visibleMonth = DateTime(day.year, day.month);
-                      }
-                    });
-                  },
+                  byDay: byDay,
+                  onSelect: (day) => setState(() => _selectedDay = day),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 20),
           Text(
-            'Revizii pe ${formatDate(_selectedDay)}',
+            'Evenimente pe ${formatDate(_selectedDay)}',
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w700,
             ),
           ),
           const SizedBox(height: 12),
-          if (selectedRevisions.isEmpty)
+          if (selected.isEmpty)
             const SectionCard(
               child: EmptyState(
-                icon: Icons.event_available_outlined,
-                title: 'Nicio revizie în această zi',
-                subtitle:
-                    'Selectează o zi marcată pe calendar pentru a vedea programările.',
+                icon: Icons.event_busy_outlined,
+                title: 'Niciun eveniment în această zi',
               ),
             )
           else
-            ...[
-              for (final revision in selectedRevisions) ...[
-                _CalendarRevisionCard(
-                  revision: revision,
-                  customer: customerOf(revision.customerId),
-                  onDetails: () => _showRevisionDetails(
-                    context,
-                    revision,
-                    customerOf(revision.customerId),
+            ...selected.map(
+              (event) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: SectionCard(
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      backgroundColor: event.kind == CalendarEventKind.due
+                          ? AppColors.primary.withValues(alpha: 0.15)
+                          : const Color(0xFFCCFBF1),
+                      child: Icon(
+                        event.kind == CalendarEventKind.due
+                            ? Icons.flag_outlined
+                            : Icons.event_available_outlined,
+                        color: event.kind == CalendarEventKind.due
+                            ? AppColors.primary
+                            : const Color(0xFF0D9488),
+                      ),
+                    ),
+                    title: Text(event.service.title),
+                    subtitle: Text(
+                      '${event.customer?.companyName ?? '—'} · ${event.kindLabel}',
+                    ),
+                    trailing: OperationalBadge(status: event.inspection.status),
+                    onTap: () => _showEventDetails(context, event),
                   ),
-                  onOpenCustomer: () {
-                    final customer = customerOf(revision.customerId);
-                    if (customer == null) return;
-                    context.go('/customers/${customer.id}');
-                  },
                 ),
-                const SizedBox(height: 12),
-              ],
-            ],
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-class _MonthHeader extends StatelessWidget {
-  const _MonthHeader({
-    required this.month,
-    required this.onPrevious,
-    required this.onNext,
-  });
+class _LegendDot extends StatelessWidget {
+  const _LegendDot({required this.color, required this.label});
 
-  final DateTime month;
-  final VoidCallback onPrevious;
-  final VoidCallback onNext;
+  final Color color;
+  final String label;
 
   @override
   Widget build(BuildContext context) {
-    final label = '${_monthNamesRo[month.month - 1]} ${month.year}';
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        IconButton(
-          tooltip: 'Luna anterioară',
-          onPressed: onPrevious,
-          icon: const Icon(Icons.chevron_left),
+        Container(
+          width: 10,
+          height: 10,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-        Expanded(
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-        IconButton(
-          tooltip: 'Luna următoare',
-          onPressed: onNext,
-          icon: const Icon(Icons.chevron_right),
-        ),
-      ],
-    );
-  }
-}
-
-class _WeekdayHeader extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        for (final label in _weekdayLabels)
-          Expanded(
-            child: Text(
-              label,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textSecondary,
-              ),
-            ),
-          ),
+        const SizedBox(width: 6),
+        Text(label, style: const TextStyle(color: AppColors.textSecondary)),
       ],
     );
   }
@@ -327,226 +391,99 @@ class _MonthGrid extends StatelessWidget {
   const _MonthGrid({
     required this.visibleMonth,
     required this.selectedDay,
-    required this.revisionsByDay,
-    required this.onSelectDay,
+    required this.byDay,
+    required this.onSelect,
   });
 
   final DateTime visibleMonth;
   final DateTime selectedDay;
-  final Map<DateTime, List<ServiceRevision>> revisionsByDay;
-  final ValueChanged<DateTime> onSelectDay;
+  final Map<DateTime, List<CalendarEvent>> byDay;
+  final ValueChanged<DateTime> onSelect;
 
   @override
   Widget build(BuildContext context) {
-    final firstOfMonth = DateTime(visibleMonth.year, visibleMonth.month);
-    // Monday = 1 ... Sunday = 7 in DateTime.weekday
-    final leadingEmpty = firstOfMonth.weekday - 1;
+    final first = DateTime(visibleMonth.year, visibleMonth.month, 1);
     final daysInMonth =
         DateTime(visibleMonth.year, visibleMonth.month + 1, 0).day;
-    final totalCells = leadingEmpty + daysInMonth;
-    final rows = ((totalCells + 6) ~/ 7);
+    final startWeekday = first.weekday; // 1=Mon
+    final leading = startWeekday - 1;
+    final totalCells = ((leading + daysInMonth + 6) ~/ 7) * 7;
 
-    final today = _dateOnly(DateTime.now());
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      itemCount: totalCells,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 7,
+        mainAxisSpacing: 4,
+        crossAxisSpacing: 4,
+        childAspectRatio: 1.1,
+      ),
+      itemBuilder: (context, index) {
+        final dayNum = index - leading + 1;
+        if (dayNum < 1 || dayNum > daysInMonth) {
+          return const SizedBox.shrink();
+        }
+        final day = DateTime(visibleMonth.year, visibleMonth.month, dayNum);
+        final events = byDay[day] ?? const <CalendarEvent>[];
+        final selected = _isSameDay(day, selectedDay);
+        final hasDue = events.any((e) => e.kind == CalendarEventKind.due);
+        final hasScheduled =
+            events.any((e) => e.kind == CalendarEventKind.scheduled);
 
-    return Column(
-      children: [
-        for (var row = 0; row < rows; row++)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              children: [
-                for (var col = 0; col < 7; col++)
-                  Expanded(
-                    child: Builder(
-                      builder: (context) {
-                        final index = row * 7 + col;
-                        final dayNumber = index - leadingEmpty + 1;
-                        if (dayNumber < 1 || dayNumber > daysInMonth) {
-                          return const SizedBox(height: 48);
-                        }
-                        final day = DateTime(
-                          visibleMonth.year,
-                          visibleMonth.month,
-                          dayNumber,
-                        );
-                        final count = revisionsByDay[day]?.length ?? 0;
-                        final selected = _isSameDay(day, selectedDay);
-                        final isToday = _isSameDay(day, today);
-
-                        return _DayCell(
-                          day: dayNumber,
-                          selected: selected,
-                          isToday: isToday,
-                          revisionCount: count,
-                          onTap: () => onSelectDay(day),
-                        );
-                      },
-                    ),
-                  ),
-              ],
+        return InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => onSelect(day),
+          child: Container(
+            decoration: BoxDecoration(
+              color: selected
+                  ? AppColors.primary.withValues(alpha: 0.1)
+                  : null,
+              borderRadius: BorderRadius.circular(10),
+              border: selected
+                  ? Border.all(color: AppColors.primary)
+                  : Border.all(color: AppColors.border.withValues(alpha: 0.5)),
             ),
-          ),
-      ],
-    );
-  }
-}
-
-class _DayCell extends StatelessWidget {
-  const _DayCell({
-    required this.day,
-    required this.selected,
-    required this.isToday,
-    required this.revisionCount,
-    required this.onTap,
-  });
-
-  final int day;
-  final bool selected;
-  final bool isToday;
-  final int revisionCount;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final hasRevisions = revisionCount > 0;
-
-    return Padding(
-      padding: const EdgeInsets.all(2),
-      child: Material(
-        color: selected
-            ? AppColors.primary
-            : hasRevisions
-                ? AppColors.primary.withValues(alpha: 0.08)
-                : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: SizedBox(
-            height: 48,
+            padding: const EdgeInsets.all(6),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '$day',
+                  '$dayNum',
                   style: TextStyle(
-                    fontWeight: selected || isToday
-                        ? FontWeight.w700
-                        : FontWeight.w500,
-                    color: selected
-                        ? Colors.white
-                        : isToday
-                            ? AppColors.primary
-                            : AppColors.textPrimary,
+                    fontWeight:
+                        selected ? FontWeight.w700 : FontWeight.w500,
                   ),
                 ),
-                const SizedBox(height: 4),
-                SizedBox(
-                  height: 6,
-                  child: hasRevisions
-                      ? Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            for (var i = 0; i < revisionCount.clamp(1, 3); i++)
-                              Container(
-                                width: 5,
-                                height: 5,
-                                margin:
-                                    const EdgeInsets.symmetric(horizontal: 1),
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: selected
-                                      ? Colors.white
-                                      : AppColors.primary,
-                                ),
-                              ),
-                          ],
-                        )
-                      : null,
+                const Spacer(),
+                Row(
+                  children: [
+                    if (hasDue)
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    if (hasDue && hasScheduled) const SizedBox(width: 3),
+                    if (hasScheduled)
+                      Container(
+                        width: 7,
+                        height: 7,
+                        decoration: const BoxDecoration(
+                          color: Color(0xFF0D9488),
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
                 ),
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _CalendarRevisionCard extends StatelessWidget {
-  const _CalendarRevisionCard({
-    required this.revision,
-    required this.customer,
-    required this.onDetails,
-    required this.onOpenCustomer,
-  });
-
-  final ServiceRevision revision;
-  final Customer? customer;
-  final VoidCallback onDetails;
-  final VoidCallback onOpenCustomer;
-
-  @override
-  Widget build(BuildContext context) {
-    final status = statusForDate(revision.nextInspectionDate);
-
-    return SectionCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Text(
-                  revision.title,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-              StatusBadge(status: status),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            revision.category,
-            style: const TextStyle(color: AppColors.textSecondary),
-          ),
-          if (customer != null) ...[
-            const SizedBox(height: 4),
-            Text(
-              customer!.companyName,
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 14,
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Align(
-            alignment: Alignment.centerRight,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              alignment: WrapAlignment.end,
-              children: [
-                OutlinedButton(
-                  onPressed: onDetails,
-                  child: const Text('Detalii'),
-                ),
-                if (customer != null)
-                  OutlinedButton.icon(
-                    onPressed: onOpenCustomer,
-                    icon: const Icon(Icons.business_outlined, size: 18),
-                    label: const Text('Client'),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

@@ -7,7 +7,8 @@ import '../../core/utils/date_formatters.dart';
 import '../../core/utils/revision_status.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/customer.dart';
-import '../../models/service_revision.dart';
+import '../../models/tracked_service.dart';
+import '../../models/tracked_service_overview.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
 import 'widgets/add_customer_dialog.dart';
@@ -29,10 +30,7 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     super.dispose();
   }
 
-  List<Customer> _filtered(
-    List<Customer> customers,
-    List<ServiceRevision> revisions,
-  ) {
+  List<Customer> _filtered(List<Customer> customers) {
     final q = _query.trim().toLowerCase();
     if (q.isEmpty) return customers;
     return customers.where((c) {
@@ -44,15 +42,20 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
     }).toList();
   }
 
-  DateTime? _nearestExpiry(String customerId, List<ServiceRevision> revisions) {
-    final list = revisions.where((r) => r.customerId == customerId).toList()
-      ..sort((a, b) => a.nextInspectionDate.compareTo(b.nextInspectionDate));
+  DateTime? _nearestExpiry(
+    String customerId,
+    List<TrackedServiceOverview> overviews,
+  ) {
+    final list = overviews
+        .where((o) => o.service.customerId == customerId && o.dueDate != null)
+        .toList()
+      ..sort((a, b) => a.dueDate!.compareTo(b.dueDate!));
     if (list.isEmpty) return null;
-    return list.first.nextInspectionDate;
+    return list.first.dueDate;
   }
 
-  int _serviceCount(String customerId, List<ServiceRevision> revisions) {
-    return revisions.where((r) => r.customerId == customerId).length;
+  int _serviceCount(String customerId, List<TrackedService> services) {
+    return services.where((s) => s.customerId == customerId && s.active).length;
   }
 
   Future<void> _openAddCustomer() async {
@@ -78,8 +81,9 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
   @override
   Widget build(BuildContext context) {
     final customers = ref.watch(customersProvider);
-    final revisions = ref.watch(revisionsProvider);
-    final filtered = _filtered(customers, revisions);
+    final services = ref.watch(trackedServicesProvider);
+    final overviews = ref.watch(trackedServiceOverviewsProvider);
+    final filtered = _filtered(customers);
     final padding = contentPaddingFor(context);
 
     return ColoredBox(
@@ -162,19 +166,21 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                                   DataCell(Text(c.email)),
                                   DataCell(Text(c.city)),
                                   DataCell(
-                                    Text('${_serviceCount(c.id, revisions)}'),
+                                    Text('${_serviceCount(c.id, services)}'),
                                   ),
                                   DataCell(
                                     Text(
                                       () {
-                                        final d = _nearestExpiry(c.id, revisions);
+                                        final d =
+                                            _nearestExpiry(c.id, overviews);
                                         return d == null ? '—' : formatDate(d);
                                       }(),
                                     ),
                                   ),
                                   DataCell(
                                     () {
-                                      final d = _nearestExpiry(c.id, revisions);
+                                      final d =
+                                          _nearestExpiry(c.id, overviews);
                                       if (d == null) {
                                         return const Text('—');
                                       }
@@ -197,8 +203,8 @@ class _CustomersPageState extends ConsumerState<CustomersPage> {
                     for (final c in filtered) ...[
                       _CustomerCard(
                         customer: c,
-                        serviceCount: _serviceCount(c.id, revisions),
-                        nearestExpiry: _nearestExpiry(c.id, revisions),
+                        serviceCount: _serviceCount(c.id, services),
+                        nearestExpiry: _nearestExpiry(c.id, overviews),
                         onTap: () => context.go('/customers/${c.id}'),
                       ),
                       const SizedBox(height: 12),

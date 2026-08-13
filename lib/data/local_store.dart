@@ -3,21 +3,26 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/customer.dart';
+import '../models/service_inspection.dart';
 import '../models/service_revision.dart';
+import '../models/tracked_service.dart';
+import 'legacy_revision_converter.dart';
 import 'mock_data.dart';
 
 /// Local preferences + legacy business cache.
 ///
 /// When Supabase is configured and the user is authenticated, cloud is the
 /// source of truth. This store keeps:
-/// - optional legacy customers/revisions for one-time migration
+/// - customers + tracked services + inspections (local mode)
+/// - optional legacy revisions for one-time migration / conversion
 /// - migration completion flags per company
-/// - local-only demo seed when Supabase is not configured
 class LocalStore {
   LocalStore(this._prefs);
 
   static const customersKey = 'revizio_customers';
   static const revisionsKey = 'revizio_revisions';
+  static const trackedServicesKey = 'revizio_tracked_services';
+  static const inspectionsKey = 'revizio_service_inspections';
   static const cloudMigrationPrefix = 'revizio_cloud_migrated_v1_';
 
   final SharedPreferences _prefs;
@@ -28,7 +33,14 @@ class LocalStore {
   }
 
   bool get hasPersistedBusinessData =>
-      _prefs.containsKey(customersKey) || _prefs.containsKey(revisionsKey);
+      _prefs.containsKey(customersKey) ||
+      _prefs.containsKey(revisionsKey) ||
+      _prefs.containsKey(trackedServicesKey) ||
+      _prefs.containsKey(inspectionsKey);
+
+  bool get hasTrackedWorkflowData =>
+      _prefs.containsKey(trackedServicesKey) ||
+      _prefs.containsKey(inspectionsKey);
 
   bool isCloudMigrationDone(String companyId) {
     return _prefs.getBool('$cloudMigrationPrefix$companyId') ?? false;
@@ -38,7 +50,6 @@ class LocalStore {
     return _prefs.setBool('$cloudMigrationPrefix$companyId', true);
   }
 
-  /// Loads customers without falling back to [MockData].
   List<Customer> loadCustomersRaw() {
     final raw = _prefs.getString(customersKey);
     if (raw == null) return const [];
@@ -48,7 +59,6 @@ class LocalStore {
         .toList();
   }
 
-  /// Loads revisions without falling back to [MockData].
   List<ServiceRevision> loadRevisionsRaw() {
     final raw = _prefs.getString(revisionsKey);
     if (raw == null) return const [];
@@ -58,41 +68,112 @@ class LocalStore {
         .toList();
   }
 
+  List<TrackedService> loadTrackedServicesRaw() {
+    final raw = _prefs.getString(trackedServicesKey);
+    if (raw == null) return const [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .map((e) => TrackedService.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  List<ServiceInspection> loadInspectionsRaw() {
+    final raw = _prefs.getString(inspectionsKey);
+    if (raw == null) return const [];
+    final list = jsonDecode(raw) as List<dynamic>;
+    return list
+        .map((e) => ServiceInspection.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   List<Customer> loadCustomers() {
-    final raw = _prefs.getString(customersKey);
-    if (raw == null) {
+    if (!_prefs.containsKey(customersKey)) {
       return List<Customer>.from(MockData.customers);
     }
     return loadCustomersRaw();
   }
 
+  List<TrackedService> loadTrackedServices() {
+    if (hasTrackedWorkflowData) {
+      return loadTrackedServicesRaw();
+    }
+    final legacy = loadRevisions();
+    return LegacyRevisionConverter.fromRevisions(legacy).services;
+  }
+
+  List<ServiceInspection> loadInspections() {
+    if (hasTrackedWorkflowData) {
+      return loadInspectionsRaw();
+    }
+    final legacy = loadRevisions();
+    return LegacyRevisionConverter.fromRevisions(legacy).inspections;
+  }
+
+  /// Legacy revisions (for cloud migration of old prefs). Prefer tracked flow.
   List<ServiceRevision> loadRevisions() {
-    final raw = _prefs.getString(revisionsKey);
-    if (raw == null) {
+    if (!_prefs.containsKey(revisionsKey)) {
       return List<ServiceRevision>.from(MockData.revisions);
     }
     return loadRevisionsRaw();
   }
 
   /// Seeds mock data once for **local-only** development (no Supabase).
-  Future<({List<Customer> customers, List<ServiceRevision> revisions})>
-      loadOrSeed() async {
+  Future<
+      ({
+        List<Customer> customers,
+        List<TrackedService> trackedServices,
+        List<ServiceInspection> inspections,
+      })> loadOrSeed() async {
     if (!hasPersistedBusinessData) {
       final customers = List<Customer>.from(MockData.customers);
-      final revisions = List<ServiceRevision>.from(MockData.revisions);
-      await saveAll(customers: customers, revisions: revisions);
-      return (customers: customers, revisions: revisions);
+      final converted =
+          LegacyRevisionConverter.fromRevisions(MockData.revisions);
+      await saveWorkflow(
+        customers: customers,
+        trackedServices: converted.services,
+        inspections: converted.inspections,
+      );
+      // Keep legacy key for any tooling that still reads revisions.
+      await saveRevisions(MockData.revisions);
+      return (
+        customers: customers,
+        trackedServices: converted.services,
+        inspections: converted.inspections,
+      );
     }
-    return (customers: loadCustomersRaw(), revisions: loadRevisionsRaw());
+
+    if (!hasTrackedWorkflowData && _prefs.containsKey(revisionsKey)) {
+      final customers = loadCustomersRaw();
+      final converted =
+          LegacyRevisionConverter.fromRevisions(loadRevisionsRaw());
+      await saveWorkflow(
+        customers: customers,
+        trackedServices: converted.services,
+        inspections: converted.inspections,
+      );
+      return (
+        customers: customers,
+        trackedServices: converted.services,
+        inspections: converted.inspections,
+      );
+    }
+
+    return (
+      customers: loadCustomersRaw(),
+      trackedServices: loadTrackedServicesRaw(),
+      inspections: loadInspectionsRaw(),
+    );
   }
 
-  Future<void> saveAll({
+  Future<void> saveWorkflow({
     required List<Customer> customers,
-    required List<ServiceRevision> revisions,
+    required List<TrackedService> trackedServices,
+    required List<ServiceInspection> inspections,
   }) async {
     await Future.wait([
       saveCustomers(customers),
-      saveRevisions(revisions),
+      saveTrackedServices(trackedServices),
+      saveInspections(inspections),
     ]);
   }
 
@@ -101,8 +182,32 @@ class LocalStore {
     await _prefs.setString(customersKey, encoded);
   }
 
+  Future<void> saveTrackedServices(List<TrackedService> services) async {
+    final encoded = jsonEncode(services.map((s) => s.toJson()).toList());
+    await _prefs.setString(trackedServicesKey, encoded);
+  }
+
+  Future<void> saveInspections(List<ServiceInspection> inspections) async {
+    final encoded = jsonEncode(inspections.map((i) => i.toJson()).toList());
+    await _prefs.setString(inspectionsKey, encoded);
+  }
+
   Future<void> saveRevisions(List<ServiceRevision> revisions) async {
     final encoded = jsonEncode(revisions.map((r) => r.toJson()).toList());
     await _prefs.setString(revisionsKey, encoded);
+  }
+
+  @Deprecated('Use saveWorkflow')
+  Future<void> saveAll({
+    required List<Customer> customers,
+    required List<ServiceRevision> revisions,
+  }) async {
+    final converted = LegacyRevisionConverter.fromRevisions(revisions);
+    await saveWorkflow(
+      customers: customers,
+      trackedServices: converted.services,
+      inspections: converted.inspections,
+    );
+    await saveRevisions(revisions);
   }
 }

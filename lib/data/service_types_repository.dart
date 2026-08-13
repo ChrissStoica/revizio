@@ -65,11 +65,15 @@ class ServiceTypesRepository {
   }
 
   Future<int> usageCount(String serviceTypeId) async {
-    final rows = await _db
+    final legacy = await _db
         .from('service_revisions')
         .select('id')
         .eq('service_type_id', serviceTypeId);
-    return (rows as List<dynamic>).length;
+    final tracked = await _db
+        .from('tracked_services')
+        .select('id')
+        .eq('service_type_id', serviceTypeId);
+    return (legacy as List<dynamic>).length + (tracked as List<dynamic>).length;
   }
 
   Future<ServiceType> create({
