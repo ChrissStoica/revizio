@@ -2,7 +2,12 @@
 
 Aplicație Flutter pentru urmărirea **reviziilor periodice** ale clienților (împământare, instalații electrice, centrale, pompe, extinctoare etc.).
 
-Versiunea curentă este un **MVP local**: date pe dispozitiv, fără backend, autentificare sau notificări reale.
+Poate rula în două moduri:
+
+- **Cloud (Supabase):** autentificare, multi-tenant pe firmă, clienți / revizii / tipuri de servicii în baza de date.
+- **Local:** fără `--dart-define`, SharedPreferences + seed demo, fără gate de login.
+
+Detalii Supabase (variabile, migrations, RLS): [docs/SUPABASE.md](docs/SUPABASE.md).
 
 ---
 
@@ -12,12 +17,14 @@ Versiunea curentă este un **MVP local**: date pe dispozitiv, fără backend, au
 2. [Stack tehnic](#2-stack-tehnic)
 3. [Arhitectură](#3-arhitectură)
 4. [Modele de date](#4-modele-de-date)
-5. [Persistență](#5-persistență)
-6. [Ecrane și funcționalități](#6-ecrane-și-funcționalități)
-7. [Statusuri revizii](#7-statusuri-revizii)
-8. [Navigare și layout responsive](#8-navigare-și-layout-responsive)
-9. [Ce nu este implementat încă](#9-ce-nu-este-implementat-încă)
-10. [Cum rulezi proiectul](#10-cum-rulezi-proiectul)
+5. [Persistență și cloud](#5-persistență-și-cloud)
+6. [Autentificare](#6-autentificare)
+7. [Ecrane și funcționalități](#7-ecrane-și-funcționalități)
+8. [Statusuri revizii](#8-statusuri-revizii)
+9. [Navigare și layout responsive](#9-navigare-și-layout-responsive)
+10. [Schema Supabase](#10-schema-supabase)
+11. [Ce nu este implementat încă](#11-ce-nu-este-implementat-încă)
+12. [Cum rulezi proiectul](#12-cum-rulezi-proiectul)
 
 ---
 
@@ -25,13 +32,14 @@ Versiunea curentă este un **MVP local**: date pe dispozitiv, fără backend, au
 
 Revizio ajută o firmă de service să:
 
+- se **înregistreze / autentifice** (mod cloud);
 - țină evidența **clienților** (firme + contacte);
 - înregistreze **revizii / verificări periodice** pe fiecare client;
+- gestioneze **tipuri de servicii** pe firmă (CRUD în Setări);
 - vadă ce expiră **azi, în 7 zile, în 30 zile** sau este deja **expirat**;
 - marcheze o revizie ca **contactată**;
 - **adauge, editeze și șteargă** clienți și revizii;
-- vizualizeze scadențele într-un **calendar lunar**;
-- păstreze datele **local**, între reporniri.
+- vizualizeze scadențele într-un **calendar lunar**.
 
 ---
 
@@ -41,8 +49,9 @@ Revizio ajută o firmă de service să:
 |---|---|
 | UI | Flutter, Material 3 |
 | State management | Riverpod |
-| Routing | go_router |
-| Persistență | shared_preferences (JSON) |
+| Routing | go_router (cu redirect auth) |
+| Backend | Supabase (Auth + Postgres + RLS) |
+| Persistență locală | shared_preferences (JSON) — fallback / migrare |
 | Formatare date | intl (`dd.MM.yyyy`) |
 | Platforme țintă | Web, iOS, Android (și desktop via Flutter) |
 
@@ -52,34 +61,54 @@ Revizio ajută o firmă de service să:
 
 ```
 lib/
-  main.dart                 # bootstrap + LocalStore
-  models/                   # Customer, ServiceRevision
+  main.dart
+  models/                   # Customer, ServiceRevision, Company, UserProfile, ServiceType
   data/
-    local_store.dart        # citire/scriere SharedPreferences
-    mock_data.dart          # seed demo + categorii servicii
+    local_store.dart
+    mock_data.dart
+    auth_repository.dart
+    customers_repository.dart
+    revisions_repository.dart
+    service_types_repository.dart
+    local_data_migration.dart
   providers/
-    app_providers.dart      # AppState + mutații + persist
+    app_providers.dart
+    auth_providers.dart
+    service_types_providers.dart
   navigation/
-    app_router.dart         # rute
-    app_shell.dart          # sidebar / rail / bottom nav
+    app_router.dart
+    app_shell.dart
   features/
+    auth/
     dashboard/
     customers/
     revisions/
     calendar/
     settings/
   core/
+    supabase/
+    auth/
     theme/
-    utils/                  # status, date, breakpoints
-    widgets/                # componente UI comune
+    utils/
+    widgets/
+
+supabase/migrations/
+  20260812060000_initial_schema.sql
+  20260812070000_auth_onboarding.sql
+  20260812080000_service_types_defaults.sql
 ```
 
-**Flux de date:**
+**Flux de date (cloud):**
 
-1. La pornire, `main` creează `LocalStore` și apelează `loadOrSeed()`.
-2. `AppStateNotifier` încarcă clienții și reviziile din store.
-3. UI-ul citește starea prin Riverpod (`customersProvider`, `revisionsProvider` etc.).
-4. Orice creare / editare / ștergere / „marchează contactat” actualizează starea și o salvează în store.
+1. Bootstrap Supabase dacă există `SUPABASE_URL` + `SUPABASE_ANON_KEY`.
+2. Auth session → profil + `company_id`.
+3. Repository-urile încarcă clienți / revizii / tipuri din Supabase (filtrate RLS pe firmă).
+4. La primul login pe firmă goală, opțional se migrează datele locale o singură dată.
+
+**Flux de date (local):**
+
+1. `LocalStore.loadOrSeed()` — seed din `MockData` dacă nu există date.
+2. `AppStateNotifier` persistă mutațiile în SharedPreferences.
 
 ---
 
@@ -90,12 +119,11 @@ lib/
 | Câmp | Descriere |
 |---|---|
 | `id` | Identificator unic |
-| `companyName` | Nume firmă |
+| `companyId` | Firma (tenant) — cloud |
+| `companyName` | Nume firmă client |
 | `contactName` | Persoană de contact |
-| `phone` | Telefon |
-| `email` | Email |
-| `address` | Adresă |
-| `city` | Oraș |
+| `phone` / `email` / `address` / `city` | Contact |
+| `notes` | Observații |
 
 ### Revizie (`ServiceRevision`)
 
@@ -103,91 +131,91 @@ lib/
 |---|---|
 | `id` | Identificator unic |
 | `customerId` | Client asociat |
+| `serviceTypeId` | Tip serviciu (poate fi null în cloud) |
 | `title` | Denumire / identificator |
-| `category` | Tip serviciu |
-| `location` | Locație (implicit orașul clientului) |
-| `lastInspectionDate` | Data ultimei verificări |
-| `nextInspectionDate` | Data următoarei verificări (folosită în calendar și status) |
-| `recurrenceMonths` | Periodicitate în luni (3 / 6 / 12 / 24 / personalizat) |
+| `category` | Nume tip serviciu (afișare / fallback local) |
+| `location` | Locație |
+| `lastInspectionDate` / `nextInspectionDate` | Date verificare |
+| `recurrenceMonths` | Periodicitate în luni |
 | `notes` | Observații |
-| `contacted` | Dacă clientul a fost contactat pentru această scadență |
+| `contacted` | Contactat pentru scadență |
+| `operationalStatus` | Status operațional (schema DB; flux UI încă limitat) |
 
-### Categorii de serviciu (demo)
+### Tip serviciu (`ServiceType`)
 
-- Verificare instalație de împământare  
-- Verificare instalație electrică  
-- Verificare centrală termică  
-- Verificare pompe  
-- Verificare extinctoare  
+| Câmp | Descriere |
+|---|---|
+| `name` | Nume tip |
+| `defaultRecurrenceMonths` | Periodicitate implicită |
+| `defaultNotificationDays` | Zile înainte de notificare (pregătit) |
+| `active` | Dacă apare în formularul de revizie |
 
----
+### Firmă / profil (`Company`, `UserProfile`)
 
-## 5. Persistență
-
-- Stocare: **SharedPreferences**, chei `revizio_customers` și `revizio_revisions` (JSON).
-- **Primul launch:** dacă nu există date salvate, se face seed o singură dată din `MockData` (8 clienți, 18 revizii).
-- Ulterior, datele din store sunt **sursa de adevăr** (nu mock-ul).
-- Se salvează automat la:
-  - adăugare / editare / ștergere client;
-  - adăugare / editare / ștergere revizie;
-  - marcarea unei revizii ca contactată.
-- La ștergerea unui client se șterg și **toate reviziile** asociate.
+Multi-tenant: fiecare user are un profil legat de o firmă; roluri: `admin`, `technician`, `operator`.
 
 ---
 
-## 6. Ecrane și funcționalități
+## 5. Persistență și cloud
+
+### Mod local (fără dart-define)
+
+- Chei SharedPreferences: `revizio_customers`, `revizio_revisions`.
+- Primul launch: seed din `MockData`.
+- CRUD local; la ștergerea unui client se șterg și reviziile asociate.
+
+### Mod cloud (Supabase configurat)
+
+- Sursa de adevăr: Postgres + RLS pe `company_id`.
+- Cont nou: **0** clienți / **0** revizii; tipuri default create la onboarding.
+- Migrare one-time din local: `LocalDataMigration` + flag `revizio_cloud_migrated_v1_<companyId>`.
+
+---
+
+## 6. Autentificare
+
+Ecrane: Login, Register, Forgot password (`lib/features/auth/`).
+
+- Register creează user + (via trigger SQL) firmă + profil admin + tipuri default.
+- GoRouter blochează rutele business dacă nu există sesiune (când Supabase e activ).
+- Logout din Setări și sidebar.
+
+---
+
+## 7. Ecrane și funcționalități
+
+### Auth
+
+- Login / Register / Forgot password.
 
 ### Dashboard (`/`)
 
 - KPI-uri: expirate, în 7 zile, în 30 zile, număr clienți.
-- Listă **„Necesită atenție”** (revizii cu scadență în ≤ 30 zile sau expirate).
-- Acțiuni pe element:
-  - vezi client;
-  - marchează contactat;
-  - „Programează” — momentan doar mesaj demo (fără logică reală).
-- Link „Vezi toate” către lista de revizii.
+- Listă **„Necesită atenție”**; acțiuni: vezi client, marchează contactat; „Programează” rămâne demo.
 
-### Clienți (`/customers`)
+### Clienți (`/customers`, `/customers/:id`)
 
-- Listă clienți (tabel pe ecran lat, carduri pe ecran îngust).
-- Căutare după firmă, contact, oraș, email, telefon.
-- Afișează nr. de servicii, următoarea expirare și statusul acesteia.
-- **Adaugă client** (formular validat).
-
-### Detaliu client (`/customers/:id`)
-
-- Date de contact.
-- **Editează** / **Șterge** client (ștergerea cere confirmare).
-- Listă revizii ale clientului, sortate după scadență.
-- **Adaugă / editează / șterge** revizie (ștergerea cere confirmare).
-- Dialog **Detalii** pentru o revizie.
+- Listă + căutare; CRUD client; CRUD revizii pe client; confirmare la ștergere.
 
 ### Revizii (`/revisions`)
 
-- Toate reviziile din aplicație.
-- Filtre: toate / expirate / 7 / 30 / 90 zile.
-- Filtru tip serviciu + căutare text.
-- Tap pe un element → navigare la client.
+- Filtre temporal + tip serviciu + căutare; navigare la client.
 
 ### Calendar (`/calendar`)
 
-- Vizualizare **lunară** pe baza `nextInspectionDate`.
-- Navigare lună anterioară / următoare + buton **Azi**.
-- Zilele cu revizii sunt marcate.
-- La selectarea unei zile: listă cu reviziile din ziua respectivă.
-- Din listă: **Detalii** revizie și deschidere **Client**.
-- Se actualizează automat când se adaugă / editează / șterge o revizie.
+- Lună pe `nextInspectionDate`; selecție zi → listă; detalii + link client.
 
 ### Setări (`/settings`)
 
-- Ecran placeholder: profil firmă + switch-uri pentru notificări (**dezactivate**).
-- Nu salvează setări reale.
+- Tipuri de servicii: listă, adăugare, editare, activ/inactiv, ștergere (blocată dacă e folosit).
+- Logout.
+- Profil firmă / notificări: încă placeholder (switch-uri fără persist real).
 
 ---
 
-## 7. Statusuri revizii
+## 8. Statusuri revizii
 
-Calculat față de data de azi și `nextInspectionDate`:
+Calculat față de azi și `nextInspectionDate`:
 
 | Zile până la scadență | Status | Etichetă UI |
 |---|---|---|
@@ -201,9 +229,10 @@ Statusul din lista de clienți = statusul **celei mai apropiate** scadențe a ac
 
 ---
 
-## 8. Navigare și layout responsive
+## 9. Navigare și layout responsive
 
-Rute: `/`, `/customers`, `/customers/:id`, `/revisions`, `/calendar`, `/settings`.
+Rute business: `/`, `/customers`, `/customers/:id`, `/revisions`, `/calendar`, `/settings`.  
+Rute auth: login / register / forgot-password.
 
 | Lățime | Shell |
 |---|---|
@@ -211,39 +240,55 @@ Rute: `/`, `/customers`, `/customers/:id`, `/revisions`, `/calendar`, `/settings
 | 768–1099 (tablet) | NavigationRail + top bar |
 | ≥ 1100 (desktop) | Sidebar + top bar |
 
-Listele late (≥ ~900 px) folosesc tabele; pe ecrane înguste apar carduri.
+---
 
-Utilizatorul din shell este demo: **Admin Demo / Firma ta SRL**. Butoanele de căutare și notificări din top bar sunt stub (fără acțiune).
+## 10. Schema Supabase
+
+Pe un proiect **nou**, aplică migrările în ordine:
+
+1. `20260812060000_initial_schema.sql` — creează inclusiv `public.service_revisions`
+2. `20260812070000_auth_onboarding.sql`
+3. `20260812080000_service_types_defaults.sql`
+
+Vezi [docs/SUPABASE.md](docs/SUPABASE.md) pentru detalii, pași Dashboard și note de siguranță.
 
 ---
 
-## 9. Ce nu este implementat încă
+## 11. Ce nu este implementat încă
 
-- Backend / sync cloud / multi-user  
-- Autentificare reală  
-- Notificări email / push  
-- Programare reală a unei revizii (butonul din Dashboard e demo)  
-- Editare tipuri de servicii sau profil firmă din Setări  
-- Dark mode, export, roluri, sync offline avansat  
+- Flux operațional complet (De contactat → Contactat → Programat → Efectuat)
+- Istoric revizii + generare automată următoarei scadențe
+- Notificări email / push
+- Documente / Storage
+- Invitații utilizatori și UI avansat de roluri
+- Abonamente / plăți
+- Deep-link UI dedicat pentru reset parolă
+- Dark mode, export, sync offline avansat
 
 ---
 
-## 10. Cum rulezi proiectul
+## 12. Cum rulezi proiectul
+
+### Local (demo)
 
 ```bash
 flutter pub get
-flutter run
+flutter run -d chrome
 ```
 
-Exemple de device:
+### Cloud
+
+1. Creează proiect Supabase și rulează cele **3** migrations (vezi [docs/SUPABASE.md](docs/SUPABASE.md)).
+2. Activează Email auth + Redirect URLs.
+3. Rulează:
 
 ```bash
-flutter devices
-flutter run -d chrome
-flutter run -d macos   # sau windows / linux / emulator
+flutter run \
+  --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
+  --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY
 ```
 
-Verificări utile:
+### Verificări
 
 ```bash
 flutter analyze
@@ -254,4 +299,4 @@ flutter test
 
 ## Rezumat pe scurt
 
-Revizio este un MVP de gestiune a reviziilor periodice: clienți + revizii cu CRUD complet, dashboard de atenție, filtre, calendar pe scadențe și persistență locală. Următoarele etape naturale: autentificare, backend, notificări reale și setări funcționale.
+Revizio gestionează clienți și revizii periodice, cu calendar, filtre și tipuri de servicii pe firmă. Cu Supabase configurat: auth, RLS multi-tenant și date în cloud; fără variabile: mod local demo.
