@@ -1,0 +1,3 @@
+# Cloudflare Pages — SPA fallback for Flutter Web (go_router).
+# Existing static assets (JS, canvaskit, icons, etc.) are still served first.
+/*    /index.html   200

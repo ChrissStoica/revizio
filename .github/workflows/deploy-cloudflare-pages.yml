@@ -1,0 +1,79 @@
+# Deploy Revizio (Flutter Web) to Cloudflare Pages
+#
+# Cloudflare Pages free plan does not run the Flutter SDK reliably.
+# This workflow builds on GitHub Actions, then uploads build/web.
+#
+# Required GitHub repository secrets:
+#   SUPABASE_URL
+#   SUPABASE_ANON_KEY
+#   CLOUDFLARE_API_TOKEN   (Pages:Edit + Account:Read)
+#   CLOUDFLARE_ACCOUNT_ID
+#
+# Cloudflare Pages project name used below: revizio
+# (create it once in the Cloudflare dashboard; change the name in the deploy step if needed)
+
+name: Deploy Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: cloudflare-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Build web (release)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Missing SUPABASE_URL or SUPABASE_ANON_KEY repository secrets."
+            exit 1
+          fi
+          flutter build web --release \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+
+      - name: Ensure SPA _redirects in output
+        run: |
+          if [ ! -f build/web/_redirects ]; then
+            printf '%s\n' '/*    /index.html   200' > build/web/_redirects
+          fi
+          cat build/web/_redirects
+
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # Project name: create "revizio" in Cloudflare Pages first (or change here).
+          command: pages deploy build/web --project-name=revizio --branch=${{ github.ref_name }} --commit-dirty=true

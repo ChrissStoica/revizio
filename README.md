@@ -4,6 +4,7 @@ Aplicație Flutter (Web / iOS / Android) pentru urmărirea reviziilor periodice 
 
 - Documentație completă: [DOCUMENTATION.md](DOCUMENTATION.md)
 - Supabase (config, **4 migrations** în ordine, RLS, auth, flux operațional): [docs/SUPABASE.md](docs/SUPABASE.md)
+- Deploy web (Cloudflare Pages): [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md)
 
 ## Moduri de rulare
 
