@@ -16,28 +16,39 @@ final supabaseConfiguredProvider = Provider<bool>((ref) {
   return SupabaseConfig.isConfigured;
 });
 
+/// Bumps when Supabase auth session changes so dependents rebuild.
+final authTickProvider = NotifierProvider<AuthTickNotifier, int>(
+  AuthTickNotifier.new,
+);
+
+class AuthTickNotifier extends Notifier<int> {
+  @override
+  int build() {
+    final repo = ref.watch(authRepositoryProvider);
+    if (!repo.isCloudEnabled) return 0;
+
+    final sub = repo.authStateChanges().listen((_) {
+      state++;
+    });
+    ref.onDispose(sub.cancel);
+    return 0;
+  }
+
+  void ping() => state++;
+}
+
 /// Notifies GoRouter when the Supabase session changes.
 final authRefreshProvider = Provider<ValueNotifier<int>>((ref) {
   final notifier = ValueNotifier<int>(0);
-  final repo = ref.watch(authRepositoryProvider);
-
-  if (!repo.isCloudEnabled) {
-    ref.onDispose(notifier.dispose);
-    return notifier;
-  }
-
-  final sub = repo.authStateChanges().listen((_) {
-    notifier.value++;
+  ref.listen<int>(authTickProvider, (_, next) {
+    notifier.value = next;
   });
-  ref.onDispose(() {
-    sub.cancel();
-    notifier.dispose();
-  });
+  ref.onDispose(notifier.dispose);
   return notifier;
 });
 
 final authSessionProvider = Provider<Session?>((ref) {
-  ref.watch(authRefreshProvider);
+  ref.watch(authTickProvider);
   return ref.watch(authRepositoryProvider).currentSession;
 });
 
@@ -48,7 +59,7 @@ final isAuthenticatedProvider = Provider<bool>((ref) {
 });
 
 final currentUserProvider = Provider<User?>((ref) {
-  ref.watch(authRefreshProvider);
+  ref.watch(authTickProvider);
   return ref.watch(authRepositoryProvider).currentUser;
 });
 

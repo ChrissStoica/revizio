@@ -62,7 +62,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
       if (!mounted) return;
 
-      if (response.session == null) {
+      if (response.session == null && repo.currentSession == null) {
         setState(() {
           _info =
               'Cont creat. Verifică emailul pentru confirmare, apoi autentifică-te.';
@@ -70,7 +70,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         return;
       }
 
-      // Session present → trigger already created company/profile; router redirects.
+      // Ensure company/profile exist (trigger + RPC fallback).
       final profile = await repo.fetchMyProfile();
       if (profile == null) {
         await repo.completeOnboarding(
@@ -78,6 +78,12 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           companyName: _companyName.text,
         );
       }
+
+      ref.read(authTickProvider.notifier).ping();
+      ref.invalidate(currentProfileProvider);
+      ref.invalidate(currentCompanyProvider);
+      if (!mounted) return;
+      context.go('/');
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = mapAuthErrorToMessage(e));

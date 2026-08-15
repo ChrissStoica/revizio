@@ -285,29 +285,41 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    for (final label in _weekdayLabels)
-                      Expanded(
-                        child: Center(
-                          child: Text(
-                            label,
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
                 const SizedBox(height: 8),
-                _MonthGrid(
-                  visibleMonth: _visibleMonth,
-                  selectedDay: _selectedDay,
-                  byDay: byDay,
-                  onSelect: (day) => setState(() => _selectedDay = day),
+                Align(
+                  alignment: Alignment.center,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 560),
+                    child: Column(
+                      children: [
+                        Row(
+                          children: [
+                            for (final label in _weekdayLabels)
+                              Expanded(
+                                child: Center(
+                                  child: Text(
+                                    label,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: AppColors.textSecondary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        _MonthGrid(
+                          visibleMonth: _visibleMonth,
+                          selectedDay: _selectedDay,
+                          byDay: byDay,
+                          onSelect: (day) =>
+                              setState(() => _selectedDay = day),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -417,7 +429,7 @@ class _MonthGrid extends StatelessWidget {
         crossAxisCount: 7,
         mainAxisSpacing: 4,
         crossAxisSpacing: 4,
-        childAspectRatio: 1.1,
+        mainAxisExtent: 52,
       ),
       itemBuilder: (context, index) {
         final dayNum = index - leading + 1;
@@ -432,25 +444,26 @@ class _MonthGrid extends StatelessWidget {
             events.any((e) => e.kind == CalendarEventKind.scheduled);
 
         return InkWell(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
           onTap: () => onSelect(day),
           child: Container(
             decoration: BoxDecoration(
               color: selected
                   ? AppColors.primary.withValues(alpha: 0.1)
                   : null,
-              borderRadius: BorderRadius.circular(10),
+              borderRadius: BorderRadius.circular(8),
               border: selected
                   ? Border.all(color: AppColors.primary)
                   : Border.all(color: AppColors.border.withValues(alpha: 0.5)),
             ),
-            padding: const EdgeInsets.all(6),
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   '$dayNum',
                   style: TextStyle(
+                    fontSize: 13,
                     fontWeight:
                         selected ? FontWeight.w700 : FontWeight.w500,
                   ),
@@ -460,8 +473,8 @@ class _MonthGrid extends StatelessWidget {
                   children: [
                     if (hasDue)
                       Container(
-                        width: 7,
-                        height: 7,
+                        width: 6,
+                        height: 6,
                         decoration: const BoxDecoration(
                           color: AppColors.primary,
                           shape: BoxShape.circle,
@@ -470,8 +483,8 @@ class _MonthGrid extends StatelessWidget {
                     if (hasDue && hasScheduled) const SizedBox(width: 3),
                     if (hasScheduled)
                       Container(
-                        width: 7,
-                        height: 7,
+                        width: 6,
+                        height: 6,
                         decoration: const BoxDecoration(
                           color: Color(0xFF0D9488),
                           shape: BoxShape.circle,

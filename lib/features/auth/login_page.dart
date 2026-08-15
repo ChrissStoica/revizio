@@ -46,7 +46,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             email: _email.text,
             password: _password.text,
           );
-      // Navigation is handled by GoRouter redirect on session change.
+      ref.read(authTickProvider.notifier).ping();
+      ref.invalidate(currentProfileProvider);
+      ref.invalidate(currentCompanyProvider);
+      if (!mounted) return;
+      context.go('/');
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = mapAuthErrorToMessage(e));

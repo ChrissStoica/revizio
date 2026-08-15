@@ -264,23 +264,24 @@ class _RevisionsPageState extends ConsumerState<RevisionsPage> {
                     itemBuilder: (context, index) {
                       final item = filtered[index];
                       return ListTile(
+                        isThreeLine: true,
                         title: Text(item.service.title),
                         subtitle: Text(
                           '${item.customer?.companyName ?? '—'} · '
                           '${item.dueDate == null ? '—' : formatDate(item.dueDate!)}',
                         ),
-                        trailing: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.end,
+                        trailing: Wrap(
+                          alignment: WrapAlignment.end,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 6,
+                          runSpacing: 4,
                           children: [
                             if (item.temporalStatus != null)
                               StatusBadge(status: item.temporalStatus!),
-                            if (item.operationalStatus != null) ...[
-                              const SizedBox(height: 4),
+                            if (item.operationalStatus != null)
                               OperationalBadge(
                                 status: item.operationalStatus!,
                               ),
-                            ],
                           ],
                         ),
                         onTap: () => context.go(

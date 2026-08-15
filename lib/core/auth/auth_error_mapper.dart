@@ -11,6 +11,12 @@ String mapAppErrorToMessage(Object error) {
 
   final raw = error.toString().toLowerCase();
 
+  if (raw.contains('email_provider_disabled') ||
+      raw.contains('email signups are disabled') ||
+      raw.contains('signup is disabled') ||
+      raw.contains('signups not allowed')) {
+    return 'Înregistrarea pe email este dezactivată în Supabase. Activează Email signups.';
+  }
   if (raw.contains('invalid login credentials') ||
       raw.contains('invalid_credentials')) {
     return 'Email sau parolă incorrectă.';
@@ -19,10 +25,11 @@ String mapAppErrorToMessage(Object error) {
       raw.contains('email_not_confirmed')) {
     return 'Confirmă adresa de email înainte de autentificare.';
   }
-  if (raw.contains('user already registered') ||
+  if (raw.contains('user_already_exists') ||
+      raw.contains('user already registered') ||
       raw.contains('already been registered') ||
       raw.contains('already registered')) {
-    return 'Există deja un cont cu acest email.';
+    return 'Există deja un cont cu acest email. Folosește Autentifică-te.';
   }
   if (raw.contains('password') &&
       (raw.contains('weak') ||

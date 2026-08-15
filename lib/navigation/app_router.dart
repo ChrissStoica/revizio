@@ -39,7 +39,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // Local MVP / tests without Supabase: no auth gate.
       if (!cloud) return null;
 
-      final loggedIn = ref.read(authSessionProvider) != null;
+      // Read live session from client (not a possibly-stale provider cache).
+      final loggedIn =
+          ref.read(authRepositoryProvider).currentSession != null;
       final loc = state.matchedLocation;
       final onAuth = _isAuthRoute(loc);
 

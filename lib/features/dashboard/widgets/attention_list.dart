@@ -124,11 +124,18 @@ class _AttentionTable extends StatelessWidget {
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(item.service.title),
+              Text(
+                item.service.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
               if (item.service.location.isNotEmpty)
                 Text(
                   item.service.location,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.textSecondary,

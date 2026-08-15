@@ -16,22 +16,6 @@ begin
 end;
 $$;
 
--- Current user's company (used by RLS). SECURITY DEFINER + fixed search_path.
-create or replace function public.get_my_company_id()
-returns uuid
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select company_id
-  from public.profiles
-  where id = auth.uid()
-$$;
-
-revoke all on function public.get_my_company_id() from public;
-grant execute on function public.get_my_company_id() to authenticated;
-
 -- ---------------------------------------------------------------------------
 -- companies
 -- ---------------------------------------------------------------------------
@@ -69,6 +53,23 @@ create index profiles_company_id_idx on public.profiles (company_id);
 create trigger profiles_set_updated_at
 before update on public.profiles
 for each row execute function public.set_updated_at();
+
+-- Current user's company (used by RLS). SECURITY DEFINER + fixed search_path.
+-- Created after profiles so the SQL body validates.
+create or replace function public.get_my_company_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select company_id
+  from public.profiles
+  where id = auth.uid()
+$$;
+
+revoke all on function public.get_my_company_id() from public;
+grant execute on function public.get_my_company_id() to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- customers
