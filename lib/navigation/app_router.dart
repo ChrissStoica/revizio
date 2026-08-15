@@ -28,7 +28,11 @@ bool _isAuthRoute(String location) {
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
+  // Keep a stable GoRouter instance; refresh via listenable on auth ticks.
   final refresh = ref.watch(authRefreshProvider);
+  ref.listen<int>(authTickProvider, (_, _) {
+    refresh.value = ref.read(authTickProvider);
+  });
 
   return GoRouter(
     navigatorKey: _rootNavigatorKey,

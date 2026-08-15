@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../core/auth/auth_error_mapper.dart';
 import '../../../core/supabase/supabase_config.dart';
 import '../../../providers/auth_providers.dart';
+import 'auth_navigation.dart';
 import 'widgets/auth_scaffold.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
@@ -46,11 +47,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             email: _email.text,
             password: _password.text,
           );
-      ref.read(authTickProvider.notifier).ping();
-      ref.invalidate(currentProfileProvider);
-      ref.invalidate(currentCompanyProvider);
       if (!mounted) return;
-      context.go('/');
+      await completeAuthNavigation(ref, context);
     } catch (e) {
       if (!mounted) return;
       setState(() => _error = mapAuthErrorToMessage(e));

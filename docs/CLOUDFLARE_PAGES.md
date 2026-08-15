@@ -33,6 +33,7 @@ Cu Supabase (production):
 
 ```bash
 flutter build web --release \
+  --pwa-strategy=none \
   --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
   --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY
 ```
