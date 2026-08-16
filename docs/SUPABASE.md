@@ -33,7 +33,7 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **9** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **10** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
@@ -46,6 +46,7 @@ Există **9** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/
 | 7 | `20260816200000_notifications.sql` | `notification_preferences` + `notification_outbox`, RLS, enqueue/claim RPCs (service role), mark-read |
 | 8 | `20260817080000_provider_identity.sql` | `provider_profiles` + `provider_services` + `provider_coverage`, RLS privat, publish-ready trigger |
 | 9 | `20260817120000_preferred_providers.sql` | `preferred_providers` bi-company, RLS parties, `search_providers_for_link` |
+| 10 | `20260817180000_service_requests.sql` | `service_requests` bi-company, RLS SELECT parties, transition RPCs, sync completed |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -55,10 +56,10 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 
 ### Siguranță la rulare manuală
 
-- **Proiect nou/gol:** da — cele 9 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–8): rulează **doar migrarea 9**.
-- **Proiect existent** (doar 1–7): rulează **8**, apoi **9**.
-- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9).
+- **Proiect nou/gol:** da — cele 10 migrări, în ordine, sunt sigure.
+- **Proiect existent** (deja cu migrările 1–9): rulează **doar migrarea 10**.
+- **Proiect existent** (doar 1–8): rulează **9**, apoi **10**.
+- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9, 10).
 
 ### Dependențe între migrări
 
@@ -81,6 +82,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → provider_profiles + provider_services + provider_coverage
 9 preferred_providers
     → preferred_providers + search_providers_for_link
+10 service_requests
+    → service_requests + transition RPCs + completed sync
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -254,3 +257,25 @@ Marketplace / preferred providers / service requests.
 - Căutare controlată: RPC `search_providers_for_link` (nume/CUI, câmpuri minime)
 - UI: detalii serviciu → **Prestatorul meu** (nu creează cereri / programări)
 - Nu este marketplace
+
+---
+
+## Cereri de serviciu (M6)
+
+- Tabel: `service_requests`
+  - `beneficiary_company_id`, `provider_company_id` (fără `company_id` unic)
+  - `tracked_service_id`, `service_inspection_id` (obligație + inspecție beneficiar)
+  - `requested_at` / `proposed_at`, mesaje, `service_title` denormalizat
+  - status: `sent` | `accepted` | `rejected` | `reschedule_proposed` | `cancelled` | `completed`
+- Unic activ: `(service_inspection_id, provider_company_id)` pentru `sent` / `reschedule_proposed` / `accepted`
+- După `rejected` / `cancelled` / `completed` se poate crea o cerere nouă
+- RLS: SELECT doar pentru cele două părți; fără INSERT/UPDATE/DELETE din client
+- RPC (SECURITY DEFINER + party checks):
+  - `create_service_request` (beneficiar)
+  - `accept_service_request` (prestator din `sent`, sau beneficiar din `reschedule_proposed`)
+  - `reject_service_request` / `propose_service_request_date` (prestator)
+  - `cancel_service_request` (beneficiar)
+- Accept → `service_inspections.scheduled_date` + status `scheduled` pe inspecția **beneficiarului**
+- Completare inspecție → trigger marchează cererea `accepted` ca `completed`
+- Nu creează rând `customers` la prestator
+- Cloud-only în UI; local afișează indisponibil

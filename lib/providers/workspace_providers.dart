@@ -80,6 +80,11 @@ final isBeneficiaryWorkspaceProvider = Provider<bool>((ref) {
   return ref.watch(workspaceModeProvider) == WorkspaceMode.beneficiary;
 });
 
+/// True when the active workspace is provider.
+final isProviderWorkspaceProvider = Provider<bool>((ref) {
+  return ref.watch(workspaceModeProvider) == WorkspaceMode.provider;
+});
+
 /// Company can use provider CRM (and workspace allows it or only provider).
 final canUseProviderWorkspaceProvider = Provider<bool>((ref) {
   if (!ref.watch(supabaseConfiguredProvider)) return true;

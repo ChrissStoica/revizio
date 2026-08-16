@@ -16,6 +16,7 @@ import '../features/locations/company_locations_page.dart';
 import '../features/locations/location_detail_page.dart';
 import '../features/notifications/notifications_inbox_page.dart';
 import '../features/revisions/revisions_page.dart';
+import '../features/service_requests/service_requests_inbox_page.dart';
 import '../features/settings/settings_page.dart';
 import '../providers/auth_providers.dart';
 import '../providers/workspace_providers.dart';
@@ -181,6 +182,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '/service-requests',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: ServiceRequestsInboxPage(),
+            ),
+          ),
+          GoRoute(
             path: '/notifications',
             pageBuilder: (context, state) => const NoTransitionPage(
               child: NotificationsInboxPage(),
@@ -268,6 +275,12 @@ List<NavDestination> navDestinationsFor(WorkspaceMode mode) {
       path: '/revisions',
     ),
     NavDestination(
+      label: 'Cereri',
+      icon: Icons.inbox_outlined,
+      selectedIcon: Icons.inbox,
+      path: '/service-requests',
+    ),
+    NavDestination(
       label: 'Calendar',
       icon: Icons.calendar_month_outlined,
       selectedIcon: Icons.calendar_month,
@@ -301,6 +314,12 @@ const List<NavDestination> navDestinations = [
     icon: Icons.fact_check_outlined,
     selectedIcon: Icons.fact_check,
     path: '/revisions',
+  ),
+  NavDestination(
+    label: 'Cereri',
+    icon: Icons.inbox_outlined,
+    selectedIcon: Icons.inbox,
+    path: '/service-requests',
   ),
   NavDestination(
     label: 'Calendar',
@@ -342,6 +361,7 @@ String pageTitleForLocation(
     return mode == WorkspaceMode.beneficiary ? 'Scadențe' : 'Revizii';
   }
   if (location.startsWith('/calendar')) return 'Calendar';
+  if (location.startsWith('/service-requests')) return 'Cereri servicii';
   if (location.startsWith('/notifications')) return 'Notificări';
   if (location.startsWith('/settings')) return 'Setări';
   return 'Dashboard';

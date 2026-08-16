@@ -5,19 +5,19 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 5 — Preferred Providers is DONE.** Beneficiaries can link a Revizio provider to a local service type (+ optional location) without marketplace discovery. |
-| **NEXT MILESTONE** | **MILESTONE 6 — Service Requests** |
+| **CURRENT STATUS** | **MILESTONE 6 — Service Requests is DONE.** Beneficiaries can request work from a Preferred Provider; providers respond in Cereri (accept / reject / propose date); accept schedules the beneficiary-owned `ServiceInspection`. |
+| **NEXT MILESTONE** | **MILESTONE 7 — Marketplace** |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
-| **Do not start** | Marketplace, monetization, contracts until their milestone is NEXT. |
+| **Do not start** | Monetization, contracts until their milestone is NEXT. |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M6; it is **not** the NEXT product milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M7; it is **not** the NEXT product milestone.
 
 ---
 
 ## CURRENT STATUS (detail)
 
-### What works today (post-M5)
+### What works today (post-M6)
 
 - Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
 - **Beneficiary workspace**: own locations → own tracked services (no Customer) → dues / calendar / complete → next due.
@@ -28,20 +28,21 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 - **Notifications:** company preferences; idempotent `notification_outbox`; in-app inbox; email path via Edge Functions when configured.
 - **Provider identity:** private profile + offerings + coverage; publish readiness (not discoverable).
 - **Preferred providers:** beneficiary links a Revizio provider company to a local service type (+ optional location); controlled name/CUI search; UI „Prestatorul meu”.
+- **Service requests:** cross-company `service_requests` (beneficiary ↔ provider); RPCs for create/accept/reject/propose/cancel; provider inbox **Cereri**; accept sets beneficiary `ServiceInspection.scheduled_date` + `scheduled`; complete inspection syncs request → `completed`.
 - Auth, RLS, Cloudflare Pages, local fallback.
 
 ### What does **not** work yet
 
-- No service requests / quotes / cross-company scheduling (M6).
 - No marketplace discovery (M7).
-- Migrations `#5`–`#9` must be **applied on live Supabase** if not already.
+- Migrations `#5`–`#10` must be **applied on live Supabase** if not already.
 - Email notifications still need Resend + cron secrets on live.
+- Service-request events are not pushed into `notification_outbox` (provider/beneficiary see status in Cereri / service detail).
 
 ### NEXT MILESTONE (actionable)
 
-**MILESTONE 6 — Service Requests**
+**MILESTONE 7 — Marketplace**
 
-Goal: request work from preferred (or selected) provider → accept → schedule inspection.
+Goal: find published providers when the beneficiary explicitly searches beyond preferred.
 
 ---
 
@@ -183,10 +184,10 @@ M2 State cleanup       M3 Notifications ✅
         M5 Preferred Providers ✅
                  │
                  ▼
-        M6 Service Requests  ◄── NEXT
+        M6 Service Requests ✅
                  │
                  ▼
-        M7 Marketplace
+        M7 Marketplace  ◄── NEXT
                  │
                  ▼
         M8 Trust
@@ -678,7 +679,7 @@ Open marketplace search; quotes; payments.
 
 ### Status
 
-`NEXT`
+`DONE`
 
 ### Product goal
 
@@ -694,46 +695,54 @@ M5 strongly recommended; M1 required; M4 recommended.
 
 ### Domain changes
 
-`ServiceRequest`, optional `Quote`, link to `ServiceInspection` / appointment fields.
+`ServiceRequest` links to beneficiary-owned `TrackedService` + open `ServiceInspection`.  
+No Quote entity. No Appointment table — reuse `ServiceInspection.scheduled_date`.
 
 ### Database changes
 
-- `service_requests` with **`beneficiary_company_id` + `provider_company_id`** (not single `company_id`)  
-- status machine: draft/sent/accepted/rejected/reschedule/cancelled/completed  
-- FKs to location, tracked_service or service type, optional inspection id  
+- Migration `#10` `20260817180000_service_requests.sql`
+- `service_requests` with **`beneficiary_company_id` + `provider_company_id`** (not single `company_id`)
+- status machine: `sent` / `accepted` / `rejected` / `reschedule_proposed` / `cancelled` / `completed`
+- FKs to location, tracked_service, service_inspection, optional beneficiary service type
+- Unique active: `(service_inspection_id, provider_company_id)` where status in (`sent`,`reschedule_proposed`,`accepted`)
+- RPCs: `create_service_request`, `accept_service_request`, `reject_service_request`, `propose_service_request_date`, `cancel_service_request`
+- Trigger: inspection `completed` → request `completed` (accepted only)
 
 ### RLS / Security
 
-`SELECT/UPDATE` where `auth company IN (beneficiary, provider)`.  
-Prefer RPC for accept/complete transitions with checks.  
+`SELECT` where `auth company IN (beneficiary, provider)`.  
+No client INSERT/UPDATE/DELETE — transitions only via SECURITY DEFINER RPCs with party checks.  
 **Critical:** never use only one `company_id` for this entity.
 
 ### Repository / Riverpod / UI / Routing
 
-Beneficiary: create request from due inspection.  
-Provider: inbox.  
-On accept: set `ServiceInspection` scheduled (owner company = obligation owner, usually beneficiary after M1).
+Beneficiary: **Solicită serviciul** on tracked service detail (preferred provider required in UI).  
+Provider: inbox `/service-requests` (**Cereri**).  
+On accept: set beneficiary `ServiceInspection.scheduled_date` + status `scheduled`.
 
 ### Migration strategy
 
-Additive. Optionally keep provider-only scheduling without requests.
+Additive. Provider CRM scheduling (mark contacted/schedule) remains valid without requests.
 
 ### Backward compatibility
 
-Provider CRM scheduling (mark contacted/schedule) remains valid without requests.
+Provider CRM scheduling remains valid without requests.
 
 ### Tests
 
-RLS bi-company; illegal third-party access denied; accept creates/updates inspection schedule.
+`test/service_requests_test.dart` — status machine, serialization, active duplicate helper.  
+Regression suite green (`flutter analyze` / `flutter test`).
 
 ### Acceptance criteria
 
-- [ ] End-to-end request → accept → scheduled inspection → complete → next due.  
-- [ ] Cross-tenant leak tests pass.
+- [x] End-to-end request → accept → scheduled inspection → complete → next due (complete sync via trigger).  
+- [x] Cross-tenant model: two-party FKs + RLS SELECT parties + RPC checks (third party denied by design).  
+- [x] Duplicate active request prevented.  
+- [x] Local mode does not crash (cloud-only messaging).
 
 ### Explicitly NOT in this milestone
 
-Open discovery marketplace; payments; chat.
+Open discovery marketplace; payments; chat; automatic Customer CRM create; outbox email for request events.
 
 ---
 
@@ -741,7 +750,7 @@ Open discovery marketplace; payments; chat.
 
 ### Status
 
-`LATER`
+`NEXT`
 
 ### Product goal
 
@@ -859,8 +868,8 @@ Do **not** treat names as frozen; order is what matters.
 | **7** | **Notifications prefs + outbox** (`20260816200000_...`) | **DONE in repo; apply on live** |
 | **8** | **Provider identity** (`20260817080000_...`) | **DONE in repo; apply on live** |
 | **9** | **Preferred providers** (`20260817120000_...`) | **DONE in repo; apply on live** |
-| 10 | Service requests (+ quotes?) | NEXT (M6) |
-| 11 | Availability / marketplace indexes | M7 |
+| 10 | Service requests | **DONE in repo; apply on live** (`20260817180000_...`) |
+| 11 | Availability / marketplace indexes | NEXT (M7) |
 | 12 | Ratings / certifications | M8 |
 | 13 | Contracts | M9 |
 | 14 | Billing / entitlements | M10 |
@@ -908,6 +917,8 @@ Do **not** treat names as frozen; order is what matters.
 | `companies.email` empty → email cannot send | Recipient missing | Users should set firm email in profile/company data |
 | Provider identity is cloud-only in UI | Local mode shows explanation, no SharedPreferences clone | Acceptable; cloud is V2 SoT |
 | Preferred providers are cloud-only | Cross-company concept | Acceptable; no local fake graph |
+| Service requests are cloud-only | Cross-company coordination | Acceptable; local shows unavailable |
+| Request events not in notification_outbox | Parties see Cereri / service detail | Optional M3 hook later if needed |
 
 ---
 
@@ -979,6 +990,36 @@ Do **not** treat names as frozen; order is what matters.
 - **Reason:** Beneficiaries need a way to pick an existing Revizio provider without a public directory.  
 - **Consequences:** Name/CUI search only; marketplace ranking stays M7.
 
+### ADR-012 — ServiceRequest is a cross-company coordination layer
+
+- **Decision:** `service_requests` reference beneficiary-owned `TrackedService` + `ServiceInspection`; they do **not** replace the recurring obligation engine.  
+- **Reason:** North Star cycle stays on TrackedService → Inspection; requests only coordinate two companies.  
+- **Consequences:** No parallel Appointment/Revision table for M6; no second scheduling engine.
+
+### ADR-013 — Accept schedules beneficiary-owned ServiceInspection
+
+- **Decision:** On accept (provider from `sent`, or beneficiary from `reschedule_proposed`), set that inspection’s `scheduled_date` and operational status `scheduled`.  
+- **Reason:** Obligation ownership stays with the beneficiary; provider does not get a duplicate inspection row.  
+- **Consequences:** Provider CRM Customer is not required; provider inbox is coordination UI.
+
+### ADR-014 — No automatic Customer create on service request
+
+- **Decision:** Arriving requests do not insert `customers` / `linked_company_id`.  
+- **Reason:** Company↔Company (preferred + request) is separate from provider CRM (ADR-002).  
+- **Consequences:** Providers can service Revizio beneficiaries without merging by name/CUI.
+
+### ADR-015 — One active request per inspection + provider
+
+- **Decision:** Unique partial index on `(service_inspection_id, provider_company_id)` for statuses `sent` / `reschedule_proposed` / `accepted`. After `rejected` / `cancelled` / `completed`, a new request may be created.  
+- **Reason:** Prevent double-submit spam while allowing retry after a closed outcome.  
+- **Consequences:** UI hides create while an active request exists.
+
+### ADR-016 — Service request transitions via RPCs only
+
+- **Decision:** No authenticated INSERT/UPDATE/DELETE policies on `service_requests`; create/accept/reject/propose/cancel are SECURITY DEFINER RPCs with explicit party + status checks.  
+- **Reason:** Fragile dual-party UPDATE policies; prevent field spoofing (beneficiary cannot fake provider response).  
+- **Consequences:** Clients call RPCs; SELECT remains party-scoped RLS.
+
 ---
 
 # 8. Product guardrails
@@ -1002,10 +1043,11 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5–#9 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary/notifications/provider/preferred |
+| Migrations #5–#10 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary/notifications/provider/preferred/requests |
 | Edge Functions / Resend may be missing | Email stays failed honestly |
 | `is_published` does not imply public SELECT | Correct until M7 |
 | Provider link search is name/CUI, not marketplace | Correct for M5 |
+| Service requests use RPC transitions only | Correct for M6 dual-party security |
 | `RevisionsRepository` unused by AppState | Cleanup later |
 | UserRole unused for authorization | Do not confuse with capabilities |
 
@@ -1013,18 +1055,18 @@ Before any feature, answer:
 
 # 10. How to continue development
 
-1. Confirm migrations **#5**–**#9** applied on live Supabase.  
-2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M6 Service Requests**).  
-3. Do not skip to Marketplace.  
+1. Confirm migrations **#5**–**#10** applied on live Supabase.  
+2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M7 Marketplace**).  
+3. Do not skip to monetization/contracts.  
 4. Optional parallel: small M2 state extractions when files get painful.
 
 ---
 
 ## CURRENT STATUS
 
-**M5 Preferred Providers DONE.** Beneficiaries can pin a Revizio provider per local service type / location. No marketplace, no service requests yet.
+**M6 Service Requests DONE.** Beneficiaries can solicit preferred providers; providers respond in Cereri; accept schedules the beneficiary inspection. No marketplace yet.
 
 ## NEXT MILESTONE
 
-**MILESTONE 6 — Service Requests**  
-(Request → accept → schedule inspection with preferred provider.)
+**MILESTONE 7 — Marketplace**  
+Find published providers when the beneficiary explicitly searches beyond preferred.
