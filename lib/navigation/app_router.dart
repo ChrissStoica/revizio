@@ -14,6 +14,7 @@ import '../features/customers/tracked_service_detail_page.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/locations/company_locations_page.dart';
 import '../features/locations/location_detail_page.dart';
+import '../features/notifications/notifications_inbox_page.dart';
 import '../features/revisions/revisions_page.dart';
 import '../features/settings/settings_page.dart';
 import '../providers/auth_providers.dart';
@@ -180,6 +181,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '/notifications',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: NotificationsInboxPage(),
+            ),
+          ),
+          GoRoute(
             path: '/settings',
             pageBuilder: (context, state) => const NoTransitionPage(
               child: SettingsPage(),
@@ -335,6 +342,7 @@ String pageTitleForLocation(
     return mode == WorkspaceMode.beneficiary ? 'Scadențe' : 'Revizii';
   }
   if (location.startsWith('/calendar')) return 'Calendar';
+  if (location.startsWith('/notifications')) return 'Notificări';
   if (location.startsWith('/settings')) return 'Setări';
   return 'Dashboard';
 }

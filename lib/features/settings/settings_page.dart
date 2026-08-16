@@ -10,6 +10,7 @@ import '../../providers/locations_providers.dart';
 import '../../providers/service_types_providers.dart';
 import 'widgets/company_capabilities_settings_section.dart';
 import 'widgets/locations_settings_section.dart';
+import 'widgets/notifications_settings_section.dart';
 import 'widgets/service_types_settings_section.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -56,7 +57,7 @@ class SettingsPage extends ConsumerWidget {
         children: [
           const PageHeader(
             title: 'Setări',
-            subtitle: 'Cont, firmă, locații și tipuri de servicii.',
+            subtitle: 'Cont, firmă, locații, tipuri și notificări.',
           ),
           const SizedBox(height: 24),
           SectionCard(
@@ -110,37 +111,7 @@ class SettingsPage extends ConsumerWidget {
           const SizedBox(height: 16),
           const ServiceTypesSettingsSection(),
           const SizedBox(height: 16),
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Preferințe',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'Notificările vor fi disponibile în etapele următoare.',
-                  style: TextStyle(color: AppColors.textSecondary),
-                ),
-                const SizedBox(height: 20),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Notificări email'),
-                  subtitle: const Text('Indisponibil momentan'),
-                  value: false,
-                  onChanged: null,
-                ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('Reminder cu 7 zile înainte'),
-                  subtitle: const Text('Pregătit pentru integrare ulterioară'),
-                  value: true,
-                  onChanged: null,
-                ),
-              ],
-            ),
-          ),
+          const NotificationsSettingsSection(),
         ],
       ),
     );

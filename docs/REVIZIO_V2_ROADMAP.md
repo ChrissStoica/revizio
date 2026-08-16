@@ -5,19 +5,19 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 1 — Beneficiary Mode Foundation is DONE.** Provider CRM unchanged; beneficiary workspace tracks own services on locations (`customer_id` nullable). |
-| **NEXT MILESTONE** | **MILESTONE 3 — Notifications / Retention** |
+| **CURRENT STATUS** | **MILESTONE 3 — Notifications / Retention is DONE.** Preferences + idempotent outbox; in-app inbox; email via Edge Functions + Resend (when configured). |
+| **NEXT MILESTONE** | **MILESTONE 4 — Provider Identity** |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
 | **Do not start** | Marketplace, Preferred Providers, Service Requests, monetization, contracts until their milestone is NEXT. |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M3; it is **not** the NEXT product milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M4; it is **not** the NEXT product milestone.
 
 ---
 
 ## CURRENT STATUS (detail)
 
-### What works today (post-M1)
+### What works today (post-M3)
 
 - Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
 - **Beneficiary workspace**: own locations → own tracked services (no Customer) → dues / calendar / complete → next due.
@@ -25,19 +25,20 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 - Operational workflow: `to_contact → contacted → scheduled → completed` → auto next due.
 - Company flags `is_provider` / `is_beneficiary` (Settings).
 - First-class `locations` + `tracked_services.location_id` + free-text site detail.
+- **Notifications:** company preferences; idempotent `notification_outbox`; in-app inbox; email enqueue/process Edge Functions (Resend when secrets set).
 - Auth, RLS own-company, Cloudflare Pages deploy, local SharedPreferences fallback.
 
 ### What does **not** work yet
 
-- No notifications engine.
+- Email delivery remains **blocked** until Resend + cron secrets are configured on the live project (outbox stays `failed` with clear error — never faked).
 - No provider public profile, preferred providers, service requests, marketplace.
-- Migrations `#5` (capabilities/locations) and `#6` (nullable `customer_id`) must be **applied on live Supabase** if not already.
+- Migrations `#5`–`#7` must be **applied on live Supabase** if not already.
 
 ### NEXT MILESTONE (actionable)
 
-**MILESTONE 3 — Notifications / Retention**
+**MILESTONE 4 — Provider Identity**
 
-Goal: alert before due dates so Revizio prevents missed obligations.
+Goal: provider profile + offered services for later matching (still private/semi-private).
 
 ---
 
@@ -167,13 +168,13 @@ M1 Beneficiary Mode ✅
         │
         ├──────────────────┐
         ▼                  ▼
-M2 State cleanup       M3 Notifications  ◄── NEXT
+M2 State cleanup       M3 Notifications ✅
  (incremental)
         │
         └────────┬─────────┘
                  │
                  ▼
-        M4 Provider Identity
+        M4 Provider Identity  ◄── NEXT
                  │
                  ▼
         M5 Preferred Providers
@@ -451,7 +452,7 @@ Rewrite of go_router, redesign, new domain tables.
 
 ### Status
 
-`NEXT`
+`DONE`
 
 ### Product goal
 
@@ -510,10 +511,19 @@ Idempotency key uniqueness; threshold selection; no duplicate send on retry.
 
 ### Acceptance criteria
 
-- [ ] Email (or configured channel) fires for open inspections within threshold.
-- [ ] Retry/idempotent outbox.
-- [ ] Preferences respected.
-- [ ] No SMS/WhatsApp/complex push required.
+- [x] Email (or configured channel) fires for open inspections within threshold.
+- [x] Retry/idempotent outbox.
+- [x] Preferences respected.
+- [x] No SMS/WhatsApp/complex push required.
+
+### Delivery notes
+
+- SQL: `supabase/migrations/20260816200000_notifications.sql`
+- Edge: `supabase/functions/enqueue-due-notifications`, `process-notification-outbox`
+- Core selection: `lib/core/notifications/notification_selection.dart`
+- Settings + inbox: `/settings` (Notificări), `/notifications`
+- Tests: `test/notifications_test.dart`
+- Email requires live secrets (`RESEND_API_KEY`, cron secret); without them email rows fail honestly.
 
 ### Explicitly NOT in this milestone
 
@@ -525,7 +535,7 @@ SMS, WhatsApp, marketing blasts, AI messaging.
 
 ### Status
 
-`PLANNED`
+`NEXT`
 
 ### Product goal
 
@@ -824,8 +834,8 @@ Do **not** treat names as frozen; order is what matters.
 | 1–4 | Initial schema, auth, service types, tracked+inspections | DONE |
 | **5** | **Capabilities + locations** (`20260816060000_...`) | **DONE in repo; apply on live** |
 | **6** | **Beneficiary ownership** (`20260816180000_...`) | **DONE in repo; apply on live** |
-| 7 | Notifications prefs + outbox | NEXT (M3) |
-| 8 | Provider profile + provider_services | M4 |
+| **7** | **Notifications prefs + outbox** (`20260816200000_...`) | **DONE in repo; apply on live** |
+| 8 | Provider profile + provider_services | NEXT (M4) |
 | 9 | Preferred providers | M5 |
 | 10 | Service requests (+ quotes?) | M6 |
 | 11 | Availability / marketplace indexes | M7 |
@@ -872,6 +882,8 @@ Do **not** treat names as frozen; order is what matters.
 | `location` text + `location_id` dual | Display inconsistency if name missing | OK; tighten labels in UI as needed |
 | No technician assignment on `ServiceInspection` | Cannot dispatch jobs inside firm | After M3 or with M6 provider inbox |
 | Workspace preference only in SharedPreferences | Not synced across devices | Acceptable for M1; move to profile later if needed |
+| Email delivery needs Resend + cron on live | Outbox `failed` until secrets set | Ops: see `supabase/functions/README.md` |
+| `companies.email` empty → email cannot send | Recipient missing | Users should set firm email in profile/company data |
 
 ---
 
@@ -936,7 +948,8 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5 and #6 in repo; may be **unapplied** on live Supabase | Apply both before cloud beneficiary features |
+| Migrations #5–#7 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary + notifications |
+| Edge Functions not deployed / secrets missing | In-app works after enqueue SQL; email stays failed honestly |
 | `RevisionsRepository` unused by AppState | Safe to ignore; cleanup later |
 | UserRole unused for authorization | Do not confuse with capabilities |
 | Workspace mode local prefs only | Cross-device sync later |
@@ -945,18 +958,19 @@ Before any feature, answer:
 
 # 10. How to continue development
 
-1. Confirm migrations **#5** and **#6** applied on live Supabase.  
-2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M3 Notifications**).  
-3. Do not skip to Marketplace.  
-4. Optional parallel: small M2 state extractions when files get painful.
+1. Confirm migrations **#5**, **#6**, and **#7** applied on live Supabase.  
+2. Deploy Edge Functions + set secrets (see `supabase/functions/README.md`).  
+3. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M4 Provider Identity**).  
+4. Do not skip to Marketplace.  
+5. Optional parallel: small M2 state extractions when files get painful.
 
 ---
 
 ## CURRENT STATUS
 
-**M1 Beneficiary Mode DONE.** Provider CRM + beneficiary workspace (own services on locations). M0 Foundation still required on live DB.
+**M3 Notifications DONE.** Preferences + idempotent outbox + in-app inbox; email path ready when Resend/cron configured. Provider + beneficiary workflows preserved.
 
 ## NEXT MILESTONE
 
-**MILESTONE 3 — Notifications / Retention**  
-(In-app/email alerts before due dates; outbox; no SMS/marketplace.)
+**MILESTONE 4 — Provider Identity**  
+(Provider profile + offered services; still private until marketplace.)

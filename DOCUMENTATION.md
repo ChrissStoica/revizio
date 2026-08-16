@@ -17,7 +17,7 @@ Poate rula în două moduri:
 - **Cloud (Supabase):** autentificare, multi-tenant pe firmă, clienți / servicii / inspecții / tipuri / locații în baza de date.
 - **Local:** fără `--dart-define`, SharedPreferences + seed demo, fără gate de login.
 
-**V2 (fără marketplace):** firmele au `is_provider` / `is_beneficiary`; locațiile firmei sunt first-class (`locations`); serviciile au `location_id` + text „detaliu locație”. Prestatorul păstrează CRM-ul pe clienți; beneficiarul urmărește obligații proprii pe locații (`customer_id` null) cu switch de workspace când firma e ambele.
+**V2 (fără marketplace):** firmele au `is_provider` / `is_beneficiary`; locațiile firmei sunt first-class (`locations`); serviciile au `location_id` + text „detaliu locație”. Prestatorul păstrează CRM-ul pe clienți; beneficiarul urmărește obligații proprii pe locații (`customer_id` null) cu switch de workspace când firma e ambele. Notificări: preferințe + outbox idempotent + inbox în app; email via Edge Functions când Resend e configurat.
 
 **Dezvoltare V2:** planul principal (status, NEXT milestone, ADR) este în [docs/REVIZIO_V2_ROADMAP.md](docs/REVIZIO_V2_ROADMAP.md).
 
@@ -102,6 +102,7 @@ supabase/migrations/
   20260813060000_tracked_services_inspections.sql
   20260816060000_company_capabilities_locations.sql
   20260816180000_beneficiary_tracked_services.sql
+  20260816200000_notifications.sql
 
 web/
   _redirects                # SPA fallback Cloudflare
@@ -239,7 +240,8 @@ Ecrane: Login, Register, Forgot password.
 | `/locations/:id/services/:serviceId` | Detalii serviciu pe locație |
 | `/revisions` | Listă / filtre temporale + operaționale |
 | `/calendar` | Scadențe și programări pe lună |
-| `/settings` | Tipuri, capabilities, locații CRUD, logout |
+| `/notifications` | Inbox alerte scadență (in-app) |
+| `/settings` | Tipuri, capabilities, locații CRUD, notificări, logout |
 
 ---
 
@@ -279,6 +281,7 @@ Pe proiect **nou**, aplică migrările **în ordine** (SQL Editor sau `psql`):
 4. `20260813060000_tracked_services_inspections.sql`
 5. `20260816060000_company_capabilities_locations.sql`
 6. `20260816180000_beneficiary_tracked_services.sql` — `customer_id` nullable + constraint path
+7. `20260816200000_notifications.sql` — preferences + outbox + enqueue RPCs
 
 Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
 
@@ -307,10 +310,12 @@ Vezi [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md).
 
 ## 12. Ce nu este implementat încă
 
-- Notificări email / push (SMTP custom pentru mailuri Auth)
+- SMS / WhatsApp / push complex
 - Documente / Storage
 - Invitații utilizatori și UI avansat de roluri
 - Abonamente / plăți
+- Marketplace / preferred providers / service requests
+- Profil public prestator (M4)
 - UI dedicat deep-link reset parolă
 - Dark mode, export, sync offline avansat
 

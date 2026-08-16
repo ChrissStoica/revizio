@@ -33,7 +33,7 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **6** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **7** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
@@ -43,6 +43,7 @@ Există **6** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/
 | 4 | `20260813060000_tracked_services_inspections.sql` | Tabele **`tracked_services`** + **`service_inspections`**, RLS, indexuri, trigger-e de izolare; migrare conservatoare din `service_revisions` (tabela legacy rămâne) |
 | 5 | `20260816060000_company_capabilities_locations.sql` | `companies.is_provider` / `is_beneficiary`, tabel **`locations`** + RLS + default backfill, `tracked_services.location_id`, onboarding creează locație implicită |
 | 6 | `20260816180000_beneficiary_tracked_services.sql` | `tracked_services.customer_id` nullable, check owner path, isolation trigger, index `(company_id, location_id)` |
+| 7 | `20260816200000_notifications.sql` | `notification_preferences` + `notification_outbox`, RLS, enqueue/claim RPCs (service role), mark-read |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -52,10 +53,10 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 
 ### Siguranță la rulare manuală
 
-- **Proiect nou/gol:** da — cele 6 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–5): rulează **doar migrarea 6**.
-- **Proiect existent** (doar 1–4): rulează **5**, apoi **6**.
-- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5).
+- **Proiect nou/gol:** da — cele 7 migrări, în ordine, sunt sigure.
+- **Proiect existent** (deja cu migrările 1–6): rulează **doar migrarea 7**.
+- **Proiect existent** (doar 1–5): rulează **6**, apoi **7**.
+- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7).
 
 ### Dependențe între migrări
 
@@ -72,6 +73,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → is_provider/is_beneficiary + locations + location_id backfill
 6 beneficiary_tracked_services
     → customer_id nullable + owner path check
+7 notifications
+    → preferences + outbox + enqueue RPCs
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -139,7 +142,7 @@ tracked_service / service_type.
 ## Pași manuali Dashboard (după SQL)
 
 1. Copiază `SUPABASE_URL` + `SUPABASE_ANON_KEY` (anon, **nu** service_role)
-2. Rulează cele **5** migrations, în ordine (sau doar #5 dacă 1–4 există)
+2. Rulează cele **7** migrations, în ordine (sau doar #7 dacă 1–6 există)
 3. Authentication → Providers → **Email**
    - Enable email provider: ON
    - Allow new users to sign up: ON
@@ -147,8 +150,9 @@ tracked_service / service_type.
 4. Authentication → URL Configuration
    - Site URL live: `https://revizio-72h.pages.dev`
    - Redirect: `https://revizio-72h.pages.dev/**`, `https://*.revizio-72h.pages.dev/**`
-5. Verifică RLS **On** pe tabele (inclusiv `tracked_services`, `service_inspections`)
-6. Rulează app-ul cu `--dart-define=...` sau folosește site-ul live
+5. Verifică RLS **On** pe tabele (inclusiv `tracked_services`, `service_inspections`, `notification_*`)
+6. (Notificări email) Deploy Edge Functions + secrets — vezi [supabase/functions/README.md](../supabase/functions/README.md)
+7. Rulează app-ul cu `--dart-define=...` sau folosește site-ul live
 
 ### Note Auth
 
@@ -202,4 +206,19 @@ La primul login pe o firmă fără date cloud, dacă există date locale:
 
 ## Ce nu e inclus încă
 
-Notificări email/push, Storage/documente, invitații utilizatori, plăți.
+Push complex / SMS / WhatsApp, Storage/documente, invitații utilizatori, plăți.
+Marketplace / preferred providers / service requests.
+
+---
+
+## Notificări (M3)
+
+- Preferințe firmă: **Setări → Notificări** (`notification_preferences`)
+- Inbox: `/notifications` (canal `in_app` din `notification_outbox`)
+- Enqueue server: RPC `enqueue_due_notifications` (service role) — idempotent pe
+  `inspection_id:kind:channel`
+- Email: Edge Function `process-notification-outbox` + **Resend**
+  (`RESEND_API_KEY`). Fără secret, statusul rămâne `failed` (nu se simulează succes).
+- Recipient email: `companies.email`
+- Praguri: `approaching` / `urgent` / `expired`; lead din
+  `tracked_services.notification_days` (sau override în preferințe)
