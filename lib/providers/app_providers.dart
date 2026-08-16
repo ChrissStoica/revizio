@@ -8,6 +8,7 @@ import '../core/utils/date_math.dart';
 import '../data/customers_repository.dart';
 import '../data/local_data_migration.dart';
 import '../data/local_store.dart';
+import '../data/locations_repository.dart';
 import '../data/service_inspections_repository.dart';
 import '../data/service_types_repository.dart';
 import '../data/tracked_services_repository.dart';
@@ -45,6 +46,12 @@ final serviceInspectionsRepositoryProvider =
 
 final serviceTypesRepositoryProvider = Provider<ServiceTypesRepository>((ref) {
   return ServiceTypesRepository();
+});
+
+final locationsRepositoryProvider = Provider<LocationsRepository>((ref) {
+  return LocationsRepository(
+    localStore: ref.watch(localStoreProvider),
+  );
 });
 
 class AppState {
@@ -327,16 +334,17 @@ class AppStateNotifier extends Notifier<AppState> {
   }) async {
     late TrackedService createdService;
     await _runMutation(() async {
+      final withLocation = await _ensureLocationId(draft);
       final firstDue = addCalendarMonths(
         dateOnly(lastInspectionDate),
-        draft.recurrenceMonths,
+        withLocation.recurrenceMonths,
       );
 
       if (_cloudMode) {
         final companyId = await _requireCompanyId();
         createdService = await _trackedRepo.create(
           companyId: companyId,
-          draft: draft,
+          draft: withLocation,
         );
         final inspection = await _inspectionsRepo.create(
           companyId: companyId,
@@ -346,7 +354,7 @@ class AppStateNotifier extends Notifier<AppState> {
             trackedServiceId: createdService.id,
             dueDate: firstDue,
             status: InspectionOperationalStatus.toContact,
-            notes: draft.notes,
+            notes: withLocation.notes,
           ),
         );
         state = state.copyWith(
@@ -354,16 +362,16 @@ class AppStateNotifier extends Notifier<AppState> {
           inspections: [...state.inspections, inspection],
         );
       } else {
-        createdService = draft;
+        createdService = withLocation;
         final inspection = ServiceInspection(
-          id: 'insp-${draft.id}',
-          trackedServiceId: draft.id,
+          id: 'insp-${withLocation.id}',
+          trackedServiceId: withLocation.id,
           dueDate: firstDue,
           status: InspectionOperationalStatus.toContact,
-          notes: draft.notes,
+          notes: withLocation.notes,
         );
         final next = state.copyWith(
-          trackedServices: [...state.trackedServices, draft],
+          trackedServices: [...state.trackedServices, withLocation],
           inspections: [...state.inspections, inspection],
         );
         state = next;
@@ -371,6 +379,24 @@ class AppStateNotifier extends Notifier<AppState> {
       }
     });
     return createdService;
+  }
+
+  Future<TrackedService> _ensureLocationId(TrackedService draft) async {
+    if (draft.locationId != null && draft.locationId!.trim().isNotEmpty) {
+      return draft;
+    }
+    if (_cloudMode) {
+      final companyId = await _requireCompanyId();
+      final loc =
+          await ref.read(locationsRepositoryProvider).ensureDefault(companyId);
+      return draft.copyWith(locationId: loc.id, locationName: loc.name);
+    }
+    final locs = _local.loadLocations();
+    final def = locs.firstWhere(
+      (l) => l.isDefault,
+      orElse: () => locs.first,
+    );
+    return draft.copyWith(locationId: def.id, locationName: def.name);
   }
 
   Future<void> updateTrackedService(TrackedService service) async {

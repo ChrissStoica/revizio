@@ -3,6 +3,15 @@
 Configurare Flutter, schema SQL, RLS, autentificare și date business
 (clienți / tipuri de servicii / servicii urmărite / inspecții).
 
+## Producție
+
+| | |
+|---|---|
+| Project ref | `cmwbntyunuofokuwfevl` |
+| API URL | `https://cmwbntyunuofokuwfevl.supabase.co` |
+| App web | https://revizio-72h.pages.dev |
+| Cheie client | doar **anon** (în CI: `SUPABASE_ANON_KEY`) |
+
 ## Variabile necesare
 
 | Variabilă | Descriere | Unde o găsești |
@@ -24,14 +33,15 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **4** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **5** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
-| 1 | `20260812060000_initial_schema.sql` | Extensie `pgcrypto`, tabele `companies`, `profiles`, `customers`, `service_types`, **`service_revisions`**, helper-e RLS (`get_my_company_id`), trigger de izolare pe firmă, indexuri și politici RLS multi-tenant |
+| 1 | `20260812060000_initial_schema.sql` | Extensie `pgcrypto`, tabele `companies`, `profiles`, `customers`, `service_types`, **`service_revisions`**, helper RLS `get_my_company_id` (**creat după** `profiles`), indexuri și politici RLS multi-tenant |
 | 2 | `20260812070000_auth_onboarding.sql` | Onboarding atomic la signup (trigger pe `auth.users` → company + profil admin), RPC `complete_onboarding`, blocare escaladare privilegii pe `profiles`, eliminare policy-uri deschise de insert |
 | 3 | `20260812080000_service_types_defaults.sql` | `service_type_id` nullable pe `service_revisions`, seed 5 tipuri default la crearea firmei, RPC `ensure_default_service_types()` pentru firme fără tipuri |
 | 4 | `20260813060000_tracked_services_inspections.sql` | Tabele **`tracked_services`** + **`service_inspections`**, RLS, indexuri, trigger-e de izolare; migrare conservatoare din `service_revisions` (tabela legacy rămâne) |
+| 5 | `20260816060000_company_capabilities_locations.sql` | `companies.is_provider` / `is_beneficiary`, tabel **`locations`** + RLS + default backfill, `tracked_services.location_id`, onboarding creează locație implicită |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -42,8 +52,9 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 ### Siguranță la rulare manuală
 
 - **Proiect nou/gol:** da — cele 4 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–3): rulează **doar migrarea 4**.
-- **Re-rulare după succes:** nu pentru `create table` (migrările 1 și 4).
+- **Proiect existent** (deja cu migrările 1–4): rulează **doar migrarea 5**.
+- **Proiect existent** (doar 1–3): rulează **4**, apoi **5**.
+- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5).
 
 ### Dependențe între migrări
 
@@ -56,6 +67,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → ALTER service_revisions + seed tipuri
 4 tracked_services_inspections
     → tracked_services + service_inspections + copy din service_revisions
+5 company_capabilities_locations
+    → is_provider/is_beneficiary + locations + location_id backfill
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -119,20 +132,33 @@ tracked_service / service_type.
 
 ## Pași manuali Dashboard (după SQL)
 
-1. Copiază `SUPABASE_URL` + `SUPABASE_ANON_KEY`
-2. Rulează cele **4** migrations, în ordine (sau doar #4 dacă 1–3 există)
+1. Copiază `SUPABASE_URL` + `SUPABASE_ANON_KEY` (anon, **nu** service_role)
+2. Rulează cele **5** migrations, în ordine (sau doar #5 dacă 1–4 există)
 3. Authentication → Providers → **Email**
-4. Authentication → URL Configuration → Site URL + Redirect URLs
-5. Verifică RLS **On** pe tabelele create (inclusiv `tracked_services`, `service_inspections`)
-6. `flutter run --dart-define=...`
+   - Enable email provider: ON
+   - Allow new users to sign up: ON
+   - Confirm email: OFF pentru test (SMTP built-in e limitat)
+4. Authentication → URL Configuration
+   - Site URL live: `https://revizio-72h.pages.dev`
+   - Redirect: `https://revizio-72h.pages.dev/**`, `https://*.revizio-72h.pages.dev/**`
+5. Verifică RLS **On** pe tabele (inclusiv `tracked_services`, `service_inspections`)
+6. Rulează app-ul cu `--dart-define=...` sau folosește site-ul live
+
+### Note Auth
+
+- După login/register, app-ul face `GoRouter.refresh()` + navigare la `/` (nu e nevoie de refresh manual pe build-ul curent).
+- SMTP free Supabase: ~2–4 emailuri/oră — pentru mailuri reale configurează SMTP custom.
+- Register pe email deja existent → „Există deja un cont… Folosește Autentifică-te”.
 
 ---
 
 ## Autentificare
 
-- Register → firmă + profil admin + tipuri default (migrarea 3).
+- Register → firmă + profil admin + tipuri default (migrările 2–3).
 - GoRouter blochează rutele business fără sesiune (când Supabase e configurat).
+- Navigare post-auth: `lib/features/auth/auth_navigation.dart`.
 - Logout din Setări / sidebar.
+- Deploy web: [CLOUDFLARE_PAGES.md](CLOUDFLARE_PAGES.md).
 
 ---
 

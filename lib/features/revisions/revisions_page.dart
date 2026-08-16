@@ -6,6 +6,7 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/date_formatters.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/inspection_operational_status.dart';
+import '../../models/tracked_service.dart';
 import '../../models/tracked_service_overview.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
@@ -69,7 +70,7 @@ class _RevisionsPageState extends ConsumerState<RevisionsPage> {
     if (q.isNotEmpty) {
       list = list.where((o) {
         return o.service.title.toLowerCase().contains(q) ||
-            o.service.location.toLowerCase().contains(q) ||
+            trackedServiceLocationLabel(o.service).toLowerCase().contains(q) ||
             o.service.serviceTypeName.toLowerCase().contains(q) ||
             (o.customer?.companyName.toLowerCase().contains(q) ?? false);
       }).toList();

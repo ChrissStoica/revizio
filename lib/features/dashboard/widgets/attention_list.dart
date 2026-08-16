@@ -5,6 +5,7 @@ import '../../../core/utils/date_formatters.dart';
 import '../../../core/utils/revision_status.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../models/inspection_operational_status.dart';
+import '../../../models/tracked_service.dart';
 import '../../../models/tracked_service_overview.dart';
 
 class AttentionList extends StatelessWidget {
@@ -131,9 +132,9 @@ class _AttentionTable extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
-              if (item.service.location.isNotEmpty)
+              if (trackedServiceLocationLabel(item.service).isNotEmpty)
                 Text(
-                  item.service.location,
+                  trackedServiceLocationLabel(item.service),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -235,10 +236,10 @@ class _AttentionCards extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(item.service.title),
-              if (item.service.location.isNotEmpty) ...[
+              if (trackedServiceLocationLabel(item.service).isNotEmpty) ...[
                 const SizedBox(height: 4),
                 Text(
-                  item.service.location,
+                  trackedServiceLocationLabel(item.service),
                   style: const TextStyle(
                     fontSize: 13,
                     color: AppColors.textSecondary,

@@ -35,7 +35,7 @@ class TrackedServicesRepository {
   Future<List<TrackedService>> list() async {
     final rows = await _db
         .from('tracked_services')
-        .select('*, service_types(name)')
+        .select('*, service_types(name), locations(name)')
         .order('title');
     return (rows as List<dynamic>)
         .map(
@@ -62,7 +62,7 @@ class TrackedServicesRepository {
     final row = await _db
         .from('tracked_services')
         .insert(payload)
-        .select('*, service_types(name)')
+        .select('*, service_types(name), locations(name)')
         .single();
     return TrackedService.fromJson(Map<String, dynamic>.from(row));
   }
@@ -74,13 +74,14 @@ class TrackedServicesRepository {
     final typeId = await _resolveTypeId(companyId, service);
     final payload = service.toSupabaseJson(includeId: false)
       ..remove('company_id')
-      ..['service_type_id'] = typeId;
+      ..['service_type_id'] = typeId
+      ..['location_id'] = service.locationId;
 
     final row = await _db
         .from('tracked_services')
         .update(payload)
         .eq('id', service.id)
-        .select('*, service_types(name)')
+        .select('*, service_types(name), locations(name)')
         .single();
     return TrackedService.fromJson(Map<String, dynamic>.from(row));
   }

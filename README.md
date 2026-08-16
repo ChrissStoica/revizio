@@ -2,9 +2,19 @@
 
 Aplicație Flutter (Web / iOS / Android) pentru urmărirea reviziilor periodice ale clienților.
 
-- Documentație completă: [DOCUMENTATION.md](DOCUMENTATION.md)
-- Supabase (config, **4 migrations** în ordine, RLS, auth, flux operațional): [docs/SUPABASE.md](docs/SUPABASE.md)
-- Deploy web (Cloudflare Pages): [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md)
+## Live
+
+- **Web:** https://revizio-72h.pages.dev  
+- **Repo:** https://github.com/ChrissStoica/revizio  
+- **Branch activ (dezvoltare):** `cursor/operational-workflow-3472`
+
+## Documentație
+
+| Document | Conținut |
+|---|---|
+| [DOCUMENTATION.md](DOCUMENTATION.md) | Aplicație: arhitectură, modele, ecrane, statusuri |
+| [docs/SUPABASE.md](docs/SUPABASE.md) | Backend: migrations, RLS, auth, tipuri de servicii |
+| [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md) | Deploy web pe Cloudflare Pages |
 
 ## Moduri de rulare
 
@@ -22,7 +32,7 @@ De contactat → Contactat → Programat → Efectuat
 
 Modele: **TrackedService** (serviciu recurent) + **ServiceInspection** (execuție / istoric).
 
-## Rulează
+## Rulează local
 
 ```bash
 flutter pub get
@@ -37,14 +47,15 @@ flutter run \
   --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY
 ```
 
-**Migrations (SQL Editor, proiect nou, în ordine):**
+## Migrations (ordine)
 
 1. `supabase/migrations/20260812060000_initial_schema.sql`
 2. `supabase/migrations/20260812070000_auth_onboarding.sql`
 3. `supabase/migrations/20260812080000_service_types_defaults.sql`
 4. `supabase/migrations/20260813060000_tracked_services_inspections.sql`
+5. `supabase/migrations/20260816060000_company_capabilities_locations.sql`
 
-Dacă ai deja migrările 1–3, rulează doar **#4**. Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
+Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
 
 ## Structură
 
@@ -54,11 +65,8 @@ Dacă ai deja migrările 1–3, rulează doar **#4**. Detalii: [docs/SUPABASE.md
 - `lib/navigation` — go_router + shell responsive
 - `lib/providers` — Riverpod (app, auth, tipuri de servicii)
 - `supabase/migrations` — schema + onboarding + tipuri + tracked services
+- `web/_redirects`, `web/_headers` — SPA + cache pentru Cloudflare Pages
 
 ## Stack
 
-- Flutter Material 3
-- Riverpod
-- go_router
-- supabase_flutter
-- shared_preferences
+- Flutter Material 3 · Riverpod · go_router · supabase_flutter · shared_preferences

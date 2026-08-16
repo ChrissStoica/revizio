@@ -9,6 +9,8 @@ class Company {
     this.email = '',
     this.address = '',
     this.city = '',
+    this.isProvider = true,
+    this.isBeneficiary = false,
     this.createdAt,
     this.updatedAt,
   });
@@ -20,6 +22,8 @@ class Company {
   final String email;
   final String address;
   final String city;
+  final bool isProvider;
+  final bool isBeneficiary;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -32,6 +36,9 @@ class Company {
       email: readString(json, const ['email']) ?? '',
       address: readString(json, const ['address']) ?? '',
       city: readString(json, const ['city']) ?? '',
+      isProvider: readBool(json, const ['isProvider', 'is_provider']) ?? true,
+      isBeneficiary:
+          readBool(json, const ['isBeneficiary', 'is_beneficiary']) ?? false,
       createdAt: readDateTime(json, const ['createdAt', 'created_at']),
       updatedAt: readDateTime(json, const ['updatedAt', 'updated_at']),
     );
@@ -47,6 +54,8 @@ class Company {
       'email': email,
       'address': address,
       'city': city,
+      'is_provider': isProvider,
+      'is_beneficiary': isBeneficiary,
     };
   }
 
@@ -59,6 +68,8 @@ class Company {
       'email': email,
       'address': address,
       'city': city,
+      'is_provider': isProvider,
+      'is_beneficiary': isBeneficiary,
       if (createdAt != null) 'created_at': createdAt!.toIso8601String(),
       if (updatedAt != null) 'updated_at': updatedAt!.toIso8601String(),
     };
@@ -72,6 +83,8 @@ class Company {
     String? email,
     String? address,
     String? city,
+    bool? isProvider,
+    bool? isBeneficiary,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -83,6 +96,8 @@ class Company {
       email: email ?? this.email,
       address: address ?? this.address,
       city: city ?? this.city,
+      isProvider: isProvider ?? this.isProvider,
+      isBeneficiary: isBeneficiary ?? this.isBeneficiary,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

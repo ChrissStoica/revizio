@@ -198,7 +198,13 @@ class TrackedServiceDetailPage extends ConsumerWidget {
                       ? '—'
                       : service.serviceTypeName,
                 ),
-                _InfoRow(label: 'Locație', value: service.location.isEmpty ? '—' : service.location),
+                _InfoRow(
+                  label: 'Locație',
+                  value: () {
+                    final label = trackedServiceLocationLabel(service);
+                    return label.isEmpty ? '—' : label;
+                  }(),
+                ),
                 _InfoRow(
                   label: 'Periodicitate',
                   value: '${service.recurrenceMonths} luni',

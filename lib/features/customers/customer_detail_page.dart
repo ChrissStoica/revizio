@@ -383,10 +383,10 @@ class _TrackedServiceCard extends StatelessWidget {
               style: const TextStyle(color: AppColors.textSecondary),
             ),
           ],
-          if (service.location.isNotEmpty) ...[
+          if (trackedServiceLocationLabel(service).isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
-              service.location,
+              trackedServiceLocationLabel(service),
               style: const TextStyle(color: AppColors.textSecondary),
             ),
           ],

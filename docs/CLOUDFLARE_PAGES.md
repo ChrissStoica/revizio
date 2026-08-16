@@ -1,35 +1,49 @@
 # Deploy Revizio pe Cloudflare Pages (plan gratuit)
 
-Flux recomandat (stabil):
+## Producție actuală
+
+| | |
+|---|---|
+| URL | **https://revizio-72h.pages.dev** |
+| Proiect Pages | `revizio` (hostname `revizio-72h`) |
+| Account ID | setat în GitHub secret `CLOUDFLARE_ACCOUNT_ID` |
+| Backend | Supabase proiect `cmwbntyunuofokuwfevl` |
+
+Flux:
 
 ```text
-GitHub → GitHub Actions (flutter build web) → Cloudflare Pages → Supabase
+GitHub / local build
+   → flutter build web --release --pwa-strategy=none (+ dart-define Supabase)
+   → wrangler pages deploy build/web
+   → https://revizio-72h.pages.dev
+   → Supabase Auth + Postgres
 ```
 
-Cloudflare Pages **nu** rulează Flutter SDK în build-ul standard. De aceea build-ul se face în GitHub Actions, iar pe Pages se urcă doar `build/web`.
+Cloudflare Pages **nu** rulează Flutter SDK nativ. Build-ul se face local sau în **GitHub Actions**.
 
 ---
 
-## Ce este deja în proiect
+## Fișiere din proiect
 
 | Fișier | Rol |
 |---|---|
-| `web/_redirects` | SPA fallback: refresh pe `/login`, `/customers`, etc. → `index.html` (200) |
-| `.github/workflows/deploy-cloudflare-pages.yml` | analyze + test + build + deploy |
+| `web/_redirects` | SPA: `/* → /index.html` (200) — refresh pe `/login`, `/customers`, etc. |
+| `web/_headers` | `Cache-Control: no-cache` pe shell (`index.html`, bootstrap, `main.dart.js`) |
+| `.github/workflows/deploy-cloudflare-pages.yml` | analyze + test + build + deploy Wrangler |
 
-Configurația Supabase rămâne prin `--dart-define` (`SUPABASE_URL`, `SUPABASE_ANON_KEY`). **Nu** se folosește `service_role` în client.
+**Nu** include `service_role` în client sau în secrets-urile app-ului.
 
 ---
 
-## 1. Build local (verificare)
+## 1. Build local
 
-Fără cloud (mod local / demo):
+Demo (fără cloud):
 
 ```bash
-flutter build web --release
+flutter build web --release --pwa-strategy=none
 ```
 
-Cu Supabase (production):
+Production (cu Supabase):
 
 ```bash
 flutter build web --release \
@@ -38,9 +52,11 @@ flutter build web --release \
   --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY
 ```
 
-Output: `build/web` (include `_redirects` copiat din `web/`).
+`--pwa-strategy=none` evită service worker-ul Flutter (cache vechi după deploy).
 
-Previzualizare locală:
+Output: `build/web` (include `_redirects` + `_headers` din `web/`).
+
+Previzualizare:
 
 ```bash
 cd build/web && python3 -m http.server 8080
@@ -48,93 +64,95 @@ cd build/web && python3 -m http.server 8080
 
 ---
 
-## 2. Cloudflare Pages — pași manuali
+## 2. Deploy
 
-### A. Creează proiectul Pages
+### A. Manual (Wrangler) — folosit deja pentru live
 
-1. Intră pe [Cloudflare Dashboard](https://dash.cloudflare.com/) → **Workers & Pages** → **Create** → **Pages**.
-2. Alege **Direct Upload** (sau creează proiectul gol; deploy-ul vine din Actions).
-3. Nume proiect recomandat: `revizio`.
+```bash
+export CLOUDFLARE_API_TOKEN=...
+export CLOUDFLARE_ACCOUNT_ID=...
+npx wrangler pages deploy build/web \
+  --project-name=revizio \
+  --branch=main \
+  --commit-dirty=true
+```
 
-> Nu conecta „Build with Flutter” pe Pages. Build-ul e pe GitHub Actions.
+Prima oară, dacă proiectul nu există:
 
-### B. API token + Account ID
+```bash
+npx wrangler pages project create revizio --production-branch=main
+```
 
-1. **Account ID**: Dashboard → Workers & Pages → Overview (sidebar / URL).
-2. **API Token**: [My Profile → API Tokens](https://dash.cloudflare.com/profile/api-tokens) → Create Token  
-   - Template **Edit Cloudflare Workers** (include Pages) **sau** custom:  
-     - Account → Cloudflare Pages → Edit  
-     - Account → Account Settings → Read  
+### B. GitHub Actions
 
-### C. Secrets / variabile în GitHub
+1. Secrets în repo:
 
-Repo GitHub → **Settings → Secrets and variables → Actions**:
-
-**Secrets**
-
-| Name | Valoare |
+| Secret | Valoare |
 |---|---|
 | `SUPABASE_URL` | `https://xxxx.supabase.co` |
-| `SUPABASE_ANON_KEY` | anon / publishable key (NU service_role) |
-| `CLOUDFLARE_API_TOKEN` | tokenul de mai sus |
+| `SUPABASE_ANON_KEY` | anon / publishable |
+| `CLOUDFLARE_API_TOKEN` | token Pages Edit |
 | `CLOUDFLARE_ACCOUNT_ID` | Account ID |
 
-**Variables** (optional)
+2. Trigger: push pe `main` sau **Actions → Deploy Cloudflare Pages → Run workflow**.
 
-Nu sunt obligatorii. Numele proiectului Pages din workflow este `revizio` (poți schimba în `.github/workflows/deploy-cloudflare-pages.yml`).
+> UI-ul Cloudflare „Create app / Connect GitHub” pentru Workers **nu** e necesar. Proiectul Pages poate fi creat din Wrangler.
 
-### D. Branch de deploy
+### C. API Token Cloudflare
 
-Workflow-ul rulează pe push la `main` și pe **Run workflow** (manual).
+[API Tokens](https://dash.cloudflare.com/profile/api-tokens) → **Edit Cloudflare Workers** (sau Pages Edit + Account Read).
 
-Dacă munca e pe alt branch, fă merge pe `main` sau rulează manual `workflow_dispatch` după ce workflow-ul e pe branch-ul curent.
+Account ID: Manage account / Compute overview, sau din API cu tokenul.
 
 ---
 
-## 3. Supabase — după ce ai URL-ul Pages
+## 3. Supabase după deploy
 
-**Nu inventa URL-ul.** După primul deploy, Cloudflare afișează ceva de forma:
+**Authentication → URL Configuration** (valori actuale live):
 
-```text
-https://revizio.pages.dev
-```
+- **Site URL:** `https://revizio-72h.pages.dev`
+- **Redirect URLs:**
+  - `https://revizio-72h.pages.dev/**`
+  - `https://*.revizio-72h.pages.dev/**`
 
-sau un preview:
+**Providers → Email:**
 
-```text
-https://<hash>.revizio.pages.dev
-```
+- Enable email provider: ON  
+- Allow new users to sign up: ON  
+- Confirm email: OFF la test (SMTP free ~2–4 mailuri/oră)
 
-În Supabase Dashboard → **Authentication → URL Configuration**:
-
-1. **Site URL** = URL-ul production Pages, ex. `https://revizio.pages.dev`
-2. **Redirect URLs** — adaugă cel puțin:
-   - `https://revizio.pages.dev/**`
-   - `https://*.revizio.pages.dev/**` (preview deployments)
-   - opțional local: `http://localhost:*/**`
-
-Asta e necesar pentru reset password / linkuri din email. Login/register cu email+parolă funcționează și fără redirect custom, dar Site URL trebuie să fie corect pentru linkurile generate de Supabase.
-
-**Nu schimba RLS** și **nu folosi service_role** în Pages / GitHub secrets pentru app.
+Migrations SQL: vezi [SUPABASE.md](SUPABASE.md) — trebuie aplicate pe proiectul gol înainte ca register să creeze firmă/profil.
 
 ---
 
 ## 4. Cost
 
-| Serviciu | Plan folosit | Cost obligatoriu |
-|---|---|---|
-| Cloudflare Pages | Free | Nu (în limitele free) |
-| GitHub Actions | Free pentru repo public / minute incluse private | Nu, în limite |
-| Supabase | proiectul tău existent | Conform planului Supabase actual |
-
-Nu e necesar domeniu custom sau plan plătit Cloudflare pentru a publica pe `*.pages.dev`.
+| Serviciu | Cost obligatoriu |
+|---|---|
+| Cloudflare Pages Free | Nu (în limite) |
+| GitHub Actions | Nu (în limite) |
+| Supabase | Conform planului existent |
 
 ---
 
-## 5. Checklist după deploy
+## 5. Checklist
 
-- [ ] `https://<project>.pages.dev` se încarcă
+- [ ] https://revizio-72h.pages.dev se încarcă
 - [ ] Refresh pe `/login`, `/customers`, `/revisions`, `/settings` → fără 404
-- [ ] Register / Login / Logout
-- [ ] Forgot password (după Site URL / Redirect URLs)
-- [ ] Date customers / revisions / services (RLS OK)
+- [ ] Register / Login duce pe Dashboard **fără** refresh manual
+- [ ] Logout funcționează
+- [ ] Date clienți / servicii / inspecții (RLS)
+- [ ] După deploy nou: hard refresh o dată dacă browserul a ținut cache vechi
+
+---
+
+## 6. Troubleshooting
+
+| Simptom | Cauză tipică | Remediu |
+|---|---|---|
+| Register → rămâne pe login | Auth tick / GoRouter | Build recent cu `completeAuthNavigation`; hard refresh |
+| `Email signups are disabled` | Provider Email OFF | Auth → Providers → Email → Enable + Allow signups |
+| `table companies does not exist` | Migrations neaplicate | Rulează cele 4 SQL în ordine |
+| Link email → `localhost:3000` | Site URL greșit | URL Configuration → pages.dev |
+| Nu primesc email | Limită SMTP free | Confirm email OFF sau SMTP custom |
+| JS vechi după deploy | Cache / SW | `_headers` + `--pwa-strategy=none` + Cmd+Shift+R |

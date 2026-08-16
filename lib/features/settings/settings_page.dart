@@ -6,7 +6,10 @@ import '../../core/widgets/common_widgets.dart';
 import '../../navigation/app_router.dart';
 import '../../navigation/app_shell.dart';
 import '../../providers/auth_providers.dart';
+import '../../providers/locations_providers.dart';
 import '../../providers/service_types_providers.dart';
+import 'widgets/company_capabilities_settings_section.dart';
+import 'widgets/locations_settings_section.dart';
 import 'widgets/service_types_settings_section.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -33,6 +36,19 @@ class SettingsPage extends ConsumerWidget {
       }
     });
 
+    ref.listen(locationsProvider, (previous, next) {
+      if (next.errorMessage != null &&
+          next.errorMessage != previous?.errorMessage) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(next.errorMessage!),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        ref.read(locationsProvider.notifier).clearError();
+      }
+    });
+
     return ColoredBox(
       color: AppColors.surface,
       child: ListView(
@@ -40,7 +56,7 @@ class SettingsPage extends ConsumerWidget {
         children: [
           const PageHeader(
             title: 'Setări',
-            subtitle: 'Cont, firmă și tipuri de servicii.',
+            subtitle: 'Cont, firmă, locații și tipuri de servicii.',
           ),
           const SizedBox(height: 24),
           SectionCard(
@@ -87,6 +103,10 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          const CompanyCapabilitiesSettingsSection(),
+          const SizedBox(height: 16),
+          const LocationsSettingsSection(),
           const SizedBox(height: 16),
           const ServiceTypesSettingsSection(),
           const SizedBox(height: 16),

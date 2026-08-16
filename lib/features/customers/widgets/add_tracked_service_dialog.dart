@@ -6,6 +6,7 @@ import '../../../core/utils/date_math.dart';
 import '../../../data/mock_data.dart';
 import '../../../models/tracked_service.dart';
 import '../../../providers/auth_providers.dart';
+import '../../../providers/locations_providers.dart';
 import '../../../providers/service_types_providers.dart';
 
 /// Result of creating a tracked service from the dialog.
@@ -44,6 +45,7 @@ class _AddTrackedServiceDialogState
   late final TextEditingController _notificationDays;
 
   String? _selectedTypeId;
+  String? _selectedLocationId;
   String _typeName = '';
   late DateTime _last;
   late int? _presetMonths;
@@ -99,6 +101,27 @@ class _AddTrackedServiceDialogState
       return;
     }
 
+    final locations = ref.read(locationsProvider).items;
+    String? selectedId = _selectedLocationId;
+    if (selectedId == null) {
+      for (final loc in locations) {
+        if (loc.isDefault) {
+          selectedId = loc.id;
+          break;
+        }
+      }
+      selectedId ??= locations.isNotEmpty ? locations.first.id : null;
+    }
+    var locationName = '';
+    if (selectedId != null) {
+      for (final loc in locations) {
+        if (loc.id == selectedId) {
+          locationName = loc.name;
+          break;
+        }
+      }
+    }
+
     final id = 'ts-${DateTime.now().millisecondsSinceEpoch}';
     final notify = int.tryParse(_notificationDays.text.trim()) ?? 30;
     final title = _title.text.trim().isEmpty
@@ -112,6 +135,8 @@ class _AddTrackedServiceDialogState
       serviceTypeName: _typeName.trim(),
       title: title,
       location: _location.text.trim(),
+      locationId: selectedId,
+      locationName: locationName,
       recurrenceMonths: _recurrenceMonths,
       notificationDays: notify < 0 ? 0 : notify,
       notes: _notes.text.trim(),
@@ -131,6 +156,11 @@ class _AddTrackedServiceDialogState
     final cloud = ref.watch(supabaseConfiguredProvider);
     final typesState = ref.watch(serviceTypesProvider);
     final activeTypes = typesState.items.where((t) => t.active).toList();
+    final locations = ref.watch(locationsProvider).items;
+    final defaultLoc = ref.watch(defaultLocationProvider);
+    final effectiveLocationId = _selectedLocationId ??
+        defaultLoc?.id ??
+        (locations.isNotEmpty ? locations.first.id : null);
 
     return AlertDialog(
       title: const Text('Adaugă serviciu urmărit'),
@@ -149,7 +179,8 @@ class _AddTrackedServiceDialogState
                     value: activeTypes.any((t) => t.id == _selectedTypeId)
                         ? _selectedTypeId
                         : null,
-                    decoration: const InputDecoration(labelText: 'Tip serviciu'),
+                    decoration:
+                        const InputDecoration(labelText: 'Tip serviciu'),
                     items: [
                       for (final t in activeTypes)
                         DropdownMenuItem(value: t.id, child: Text(t.name)),
@@ -159,9 +190,10 @@ class _AddTrackedServiceDialogState
                       setState(() {
                         _selectedTypeId = t.id;
                         _typeName = t.name;
-                        _presetMonths = _presets.contains(t.defaultRecurrenceMonths)
-                            ? t.defaultRecurrenceMonths
-                            : null;
+                        _presetMonths =
+                            _presets.contains(t.defaultRecurrenceMonths)
+                                ? t.defaultRecurrenceMonths
+                                : null;
                         if (_presetMonths == null) {
                           _customMonths.text = '${t.defaultRecurrenceMonths}';
                         }
@@ -179,7 +211,8 @@ class _AddTrackedServiceDialogState
                   DropdownButtonFormField<String>(
                     // ignore: deprecated_member_use
                     value: _typeName.isEmpty ? null : _typeName,
-                    decoration: const InputDecoration(labelText: 'Tip serviciu'),
+                    decoration:
+                        const InputDecoration(labelText: 'Tip serviciu'),
                     items: [
                       for (final name in MockData.serviceCategories)
                         DropdownMenuItem(value: name, child: Text(name)),
@@ -204,9 +237,38 @@ class _AddTrackedServiceDialogState
                       (v == null || v.trim().isEmpty) ? 'Obligatoriu' : null,
                 ),
                 const SizedBox(height: 12),
+                if (locations.isNotEmpty)
+                  DropdownButtonFormField<String>(
+                    // ignore: deprecated_member_use
+                    value: locations.any((l) => l.id == effectiveLocationId)
+                        ? effectiveLocationId
+                        : null,
+                    decoration: const InputDecoration(
+                      labelText: 'Locație firmă',
+                    ),
+                    items: [
+                      for (final loc in locations)
+                        DropdownMenuItem(
+                          value: loc.id,
+                          child: Text(
+                            loc.isDefault
+                                ? '${loc.name} (implicită)'
+                                : loc.name,
+                          ),
+                        ),
+                    ],
+                    onChanged: (id) =>
+                        setState(() => _selectedLocationId = id),
+                    validator: (v) =>
+                        v == null ? 'Selectează locația firmei' : null,
+                  ),
+                if (locations.isNotEmpty) const SizedBox(height: 12),
                 TextFormField(
                   controller: _location,
-                  decoration: const InputDecoration(labelText: 'Locație'),
+                  decoration: const InputDecoration(
+                    labelText: 'Detaliu locație',
+                    hintText: 'Ex. Depozit, etaj 2, sediu client',
+                  ),
                 ),
                 const SizedBox(height: 12),
                 ListTile(

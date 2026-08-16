@@ -2,12 +2,27 @@
 
 Aplicație Flutter pentru urmărirea **reviziilor periodice** ale clienților (împământare, instalații electrice, centrale, pompe, extinctoare etc.).
 
+## Status producție (web)
+
+| | |
+|---|---|
+| URL public | https://revizio-72h.pages.dev |
+| Hosting | Cloudflare Pages (`revizio` / `revizio-72h`) |
+| Backend | Supabase (Auth + Postgres + RLS) |
+| Repo | https://github.com/ChrissStoica/revizio |
+| Branch dezvoltare | `cursor/operational-workflow-3472` |
+
 Poate rula în două moduri:
 
-- **Cloud (Supabase):** autentificare, multi-tenant pe firmă, clienți / revizii / tipuri de servicii în baza de date.
+- Cloud (Supabase):** autentificare, multi-tenant pe firmă, clienți / servicii / inspecții / tipuri / locații în baza de date.
 - **Local:** fără `--dart-define`, SharedPreferences + seed demo, fără gate de login.
 
-Detalii Supabase (variabile, migrations, RLS): [docs/SUPABASE.md](docs/SUPABASE.md).
+**V2 foundation (fără marketplace):** firmele au `is_provider` / `is_beneficiary`; locațiile firmei sunt first-class (`locations`); serviciile au `location_id` + text „detaliu locație”. Fluxul prestator rămâne neschimbat.
+
+Detalii:
+
+- Supabase: [docs/SUPABASE.md](docs/SUPABASE.md)
+- Deploy Cloudflare: [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md)
 
 ---
 
@@ -20,11 +35,12 @@ Detalii Supabase (variabile, migrations, RLS): [docs/SUPABASE.md](docs/SUPABASE.
 5. [Persistență și cloud](#5-persistență-și-cloud)
 6. [Autentificare](#6-autentificare)
 7. [Ecrane și funcționalități](#7-ecrane-și-funcționalități)
-8. [Statusuri revizii](#8-statusuri-revizii)
+8. [Statusuri](#8-statusuri)
 9. [Navigare și layout responsive](#9-navigare-și-layout-responsive)
 10. [Schema Supabase](#10-schema-supabase)
-11. [Ce nu este implementat încă](#11-ce-nu-este-implementat-încă)
-12. [Cum rulezi proiectul](#12-cum-rulezi-proiectul)
+11. [Deploy web](#11-deploy-web)
+12. [Ce nu este implementat încă](#12-ce-nu-este-implementat-încă)
+13. [Cum rulezi proiectul](#13-cum-rulezi-proiectul)
 
 ---
 
@@ -34,11 +50,11 @@ Revizio ajută o firmă de service să:
 
 - se **înregistreze / autentifice** (mod cloud);
 - țină evidența **clienților** (firme + contacte);
-- înregistreze **revizii / verificări periodice** pe fiecare client;
-- gestioneze **tipuri de servicii** pe firmă (CRUD în Setări);
+- urmărească **servicii recurente** pe fiecare client;
+- gestioneze **inspecții** (scadență, contact, programare, efectuare);
+- configureze **tipuri de servicii** pe firmă (CRUD în Setări);
 - vadă ce expiră **azi, în 7 zile, în 30 zile** sau este deja **expirat**;
-- marcheze o revizie ca **contactată**;
-- **adauge, editeze și șteargă** clienți și revizii;
+- parcurgă fluxul **De contactat → Contactat → Programat → Efectuat**;
 - vizualizeze scadențele într-un **calendar lunar**.
 
 ---
@@ -49,10 +65,12 @@ Revizio ajută o firmă de service să:
 |---|---|
 | UI | Flutter, Material 3 |
 | State management | Riverpod |
-| Routing | go_router (cu redirect auth) |
+| Routing | go_router (redirect auth + refresh după login) |
 | Backend | Supabase (Auth + Postgres + RLS) |
 | Persistență locală | shared_preferences (JSON) — fallback / migrare |
 | Formatare date | intl (`dd.MM.yyyy`) |
+| Hosting web | Cloudflare Pages |
+| CI deploy | GitHub Actions → Wrangler (`build/web`) |
 | Platforme țintă | Web, iOS, Android (și desktop via Flutter) |
 
 ---
@@ -70,29 +88,35 @@ lib/
     customers_repository.dart
     service_types_repository.dart
     local_data_migration.dart
-    …
-  providers/                # app, auth, service types
+    auth_repository.dart
+  providers/                # app, auth (authTick), service types
   features/                 # auth, dashboard, customers, revisions, calendar, settings
-  navigation/
+  navigation/               # go_router + AppShell responsive
 
 supabase/migrations/
   20260812060000_initial_schema.sql
   20260812070000_auth_onboarding.sql
   20260812080000_service_types_defaults.sql
   20260813060000_tracked_services_inspections.sql
+  20260816060000_company_capabilities_locations.sql
+
+web/
+  _redirects                # SPA fallback Cloudflare
+  _headers                  # no-cache pe shell-ul Flutter
 ```
 
-**Flux de date (cloud):**
+**Flux cloud:**
 
-1. Bootstrap Supabase dacă există `SUPABASE_URL` + `SUPABASE_ANON_KEY`.
+1. Bootstrap Supabase dacă există `SUPABASE_URL` + `SUPABASE_ANON_KEY` (compile-time `--dart-define`).
 2. Auth session → profil + `company_id`.
-3. Repository-urile încarcă clienți / tracked services / inspections / tipuri (RLS pe firmă).
-4. La primul login pe firmă goală, opțional se migrează datele locale o singură dată.
+3. Repository-urile încarcă datele (RLS pe firmă).
+4. După login/register: `authTick` + `GoRouter.refresh()` + navigare la `/`.
+5. La primul login pe firmă goală, opțional migrare one-time din local.
 
-**Flux de date (local):**
+**Flux local:**
 
-1. `LocalStore.loadOrSeed()` — seed din `MockData` convertit la noul model.
-2. `AppStateNotifier` persistă mutațiile în SharedPreferences.
+1. `LocalStore.loadOrSeed()` — seed demo.
+2. `AppStateNotifier` persistă în SharedPreferences.
 
 ---
 
@@ -111,18 +135,29 @@ supabase/migrations/
 
 ### Serviciu urmărit (`TrackedService`)
 
-Serviciul recurent al unui client (ex. împământare depozit, 12 luni).
-
 | Câmp | Descriere |
 |---|---|
 | `customerId` / `serviceTypeId` | Legături |
-| `title` / `location` | Identificare |
-| `recurrenceMonths` / `notificationDays` | Periodicitate + prag notificare |
-| `active` | Dacă e urmărit activ |
+| `locationId` | FK la locația firmei |
+| `title` / `location` | Identificare; `location` = detaliu site |
+| `recurrenceMonths` / `notificationDays` | Periodicitate + prag |
+| `active` | Dacă e urmărit |
+
+### Locație firmă (`CompanyLocation`)
+
+| Câmp | Descriere |
+|---|---|
+| `name` / `city` / `address` | Punct de lucru |
+| `isDefault` | Locație implicită (una per firmă) |
+
+### Firmă (`Company`) — capabilities
+
+| Câmp | Descriere |
+|---|---|
+| `isProvider` | Firmă prestatoare (default true) |
+| `isBeneficiary` | Firmă beneficiară (default false; UI beneficiar vine mai târziu) |
 
 ### Inspecție (`ServiceInspection`)
-
-O execuție concretă din istoric / ciclul curent.
 
 | Câmp | Descriere |
 |---|---|
@@ -133,8 +168,6 @@ O execuție concretă din istoric / ciclul curent.
 | `status` | Operațional: `toContact` → `contacted` → `scheduled` → `completed` |
 | `contactNotes` / `notes` | Observații |
 
-Statusul **temporal** (`expired` / `urgent` / …) se calculează pe `dueDate` și e separat de cel operațional.
-
 După `completed`, se creează automat o nouă inspecție `toContact` cu
 `dueDate = completedDate + recurrenceMonths`. Istoricul rămâne.
 
@@ -144,8 +177,8 @@ După `completed`, se creează automat o nouă inspecție `toContact` cu
 |---|---|
 | `name` | Nume tip |
 | `defaultRecurrenceMonths` | Periodicitate implicită |
-| `defaultNotificationDays` | Zile înainte de notificare |
-| `active` | Dacă apare în formularul de serviciu |
+| `defaultNotificationDays` | Zile înainte |
+| `active` | Vizibil în formulare |
 
 ### Firmă / profil (`Company`, `UserProfile`)
 
@@ -153,63 +186,55 @@ Multi-tenant: fiecare user are un profil legat de o firmă; roluri: `admin`, `te
 
 ### Legacy (`ServiceRevision`)
 
-Modelul vechi plat rămâne pentru compatibilitate / migrare; UI-ul folosește TrackedService + ServiceInspection.
+Model plat vechi — compatibilitate / migrare; UI-ul folosește TrackedService + ServiceInspection.
 
 ---
 
 ## 5. Persistență și cloud
 
-### Mod local (fără dart-define)
+### Mod local
 
-- Chei SharedPreferences: `revizio_customers`, `revizio_tracked_services`, `revizio_service_inspections` (plus legacy `revizio_revisions`).
-- Primul launch: seed din `MockData`, convertit la TrackedService + ServiceInspection.
-- CRUD local; ștergerea unui client / serviciu cascadează inspecțiile.
+- SharedPreferences: clienți, tracked services, inspections (+ legacy).
+- Primul launch: seed din `MockData`.
 
-### Mod cloud (Supabase configurat)
+### Mod cloud
 
 - Sursa de adevăr: Postgres + RLS pe `company_id`.
-- Cont nou: **0** clienți / **0** servicii; tipuri default la onboarding.
-- Migrare one-time din local: `LocalDataMigration` + flag `revizio_cloud_migrated_v1_<companyId>`.
+- Cont nou: **0** clienți / **0** servicii; **5 tipuri default**.
+- Migrare one-time local→cloud cu flag per firmă.
 
 ---
 
 ## 6. Autentificare
 
-Ecrane: Login, Register, Forgot password (`lib/features/auth/`).
+Ecrane: Login, Register, Forgot password.
 
-- Register creează user + (via trigger SQL) firmă + profil admin + tipuri default.
-- GoRouter blochează rutele business dacă nu există sesiune (când Supabase e activ).
-- Logout din Setări și sidebar.
+- Register → user Auth + trigger SQL → firmă + profil admin + tipuri default.
+- După login/register reușit: `completeAuthNavigation` (tick auth + `router.refresh()` + `context.go('/')`).
+- GoRouter blochează rutele business fără sesiune (când Supabase e activ).
+- Logout din Setări / sidebar.
+
+### Setări Supabase Auth recomandate (web live)
+
+1. **Providers → Email:** Enable email provider **ON**, Allow new users to sign up **ON**.
+2. **Confirm email:** OFF pentru test (SMTP built-in are limită ~2–4 emailuri/oră).
+3. **URL Configuration:**
+   - Site URL: `https://revizio-72h.pages.dev`
+   - Redirect URLs: `https://revizio-72h.pages.dev/**`, `https://*.revizio-72h.pages.dev/**`
 
 ---
 
 ## 7. Ecrane și funcționalități
 
-### Auth
-
-- Login / Register / Forgot password.
-
-### Dashboard (`/`)
-
-- KPI-uri pe inspecțiile curente deschise.
-- **Necesită atenție**: acțiuni după status (Contactează / Programează / Efectuat).
-
-### Clienți (`/customers`, `/customers/:id`)
-
-- Listă + căutare; CRUD client.
-- **Servicii urmărite** pe client; rută detalii serviciu cu istoric.
-
-### Revizii (`/revisions`)
-
-- Filtre temporale + operaționale + tip serviciu + căutare.
-
-### Calendar (`/calendar`)
-
-- Scadențe și programări (evenimente distincte pe zile).
-
-### Setări (`/settings`)
-
-- Tipuri de servicii CRUD; logout; placeholder profil/notificări.
+| Rută | Ecran |
+|---|---|
+| `/login`, `/register`, `/forgot-password` | Auth |
+| `/` | Dashboard — KPI + „Necesită atenție” |
+| `/customers`, `/customers/:id` | Clienți + detalii |
+| `/customers/:id/services/:serviceId` | Detalii serviciu + istoric inspecții |
+| `/revisions` | Listă / filtre temporale + operaționale |
+| `/calendar` | Scadențe și programări pe lună |
+| `/settings` | Tipuri de servicii, logout |
 
 ---
 
@@ -225,48 +250,67 @@ Ecrane: Login, Register, Forgot password (`lib/features/auth/`).
 | 31–90 | `upcoming` | Programare recomandată |
 | &gt; 90 | `active` | Activ |
 
-**Operațional** (pe inspecție): De contactat → Contactat → Programat → Efectuat.
+**Operațional:** De contactat → Contactat → Programat → Efectuat (Anulat = terminal).
 
 ---
 
 ## 9. Navigare și layout responsive
 
-Rute business: `/`, `/customers`, `/customers/:id`, `/customers/:id/services/:serviceId`, `/revisions`, `/calendar`, `/settings`.  
-Rute auth: login / register / forgot-password.
-
 | Lățime | Shell |
 |---|---|
-| &lt; 768 px (mobile) | AppBar + NavigationBar jos |
-| 768–1099 (tablet) | NavigationRail + top bar |
-| ≥ 1100 (desktop) | Sidebar + top bar |
+| &lt; 768 px | AppBar + NavigationBar jos |
+| 768–1099 | NavigationRail + top bar |
+| ≥ 1100 | Sidebar + top bar |
 
 ---
 
 ## 10. Schema Supabase
 
-Pe un proiect **nou**, aplică migrările în ordine:
+Pe proiect **nou**, aplică migrările **în ordine** (SQL Editor sau `psql`):
 
-1. `20260812060000_initial_schema.sql`
+1. `20260812060000_initial_schema.sql` — `get_my_company_id` e creat **după** tabela `profiles`
 2. `20260812070000_auth_onboarding.sql`
 3. `20260812080000_service_types_defaults.sql`
-4. `20260813060000_tracked_services_inspections.sql` — `tracked_services` + `service_inspections`
+4. `20260813060000_tracked_services_inspections.sql`
+5. `20260816060000_company_capabilities_locations.sql`
 
-Vezi [docs/SUPABASE.md](docs/SUPABASE.md) pentru detalii, pași Dashboard și note de siguranță.
+Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
 
 ---
 
-## 11. Ce nu este implementat încă
+## 11. Deploy web
 
-- Notificări email / push
+Flux:
+
+```text
+Cod Flutter → flutter build web --release --pwa-strategy=none
+            → upload build/web pe Cloudflare Pages
+            → app pe https://revizio-72h.pages.dev
+            → Supabase (auth + date)
+```
+
+- SPA: `web/_redirects` → `/* /index.html 200`
+- Cache shell: `web/_headers` (no-cache pe `index.html` / bootstrap)
+- Fără service worker PWA (evită JS vechi după deploy)
+- CI: `.github/workflows/deploy-cloudflare-pages.yml` (push pe `main` sau Run workflow)
+- Deploy manual posibil cu Wrangler: `wrangler pages deploy build/web --project-name=revizio`
+
+Vezi [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md).
+
+---
+
+## 12. Ce nu este implementat încă
+
+- Notificări email / push (SMTP custom pentru mailuri Auth)
 - Documente / Storage
 - Invitații utilizatori și UI avansat de roluri
 - Abonamente / plăți
-- Deep-link UI dedicat pentru reset parolă
+- UI dedicat deep-link reset parolă
 - Dark mode, export, sync offline avansat
 
 ---
 
-## 12. Cum rulezi proiectul
+## 13. Cum rulezi proiectul
 
 ### Local (demo)
 
@@ -275,16 +319,20 @@ flutter pub get
 flutter run -d chrome
 ```
 
-### Cloud
-
-1. Creează proiect Supabase și rulează cele **4** migrations (vezi [docs/SUPABASE.md](docs/SUPABASE.md)).
-2. Activează Email auth + Redirect URLs.
-3. Rulează:
+### Cloud (local cu backend)
 
 ```bash
 flutter run \
   --dart-define=SUPABASE_URL=https://YOUR_PROJECT.supabase.co \
   --dart-define=SUPABASE_ANON_KEY=YOUR_ANON_KEY
+```
+
+### Build web production
+
+```bash
+flutter build web --release --pwa-strategy=none \
+  --dart-define=SUPABASE_URL=... \
+  --dart-define=SUPABASE_ANON_KEY=...
 ```
 
 ### Verificări
@@ -294,8 +342,14 @@ flutter analyze
 flutter test
 ```
 
+### Git
+
+Remote SSH recomandat: `git@github.com:ChrissStoica/revizio.git`  
+(push pe workflow-uri GitHub fără scope special de PAT).
+
 ---
 
-## Rezumat pe scurt
+## Rezumat
 
-Revizio gestionează clienți și revizii periodice, cu calendar, filtre și tipuri de servicii pe firmă. Cu Supabase configurat: auth, RLS multi-tenant și date în cloud; fără variabile: mod local demo.
+Revizio = clienți + servicii recurente + inspecții periodice, cu calendar, filtre și tipuri pe firmă.  
+**Live web** pe Cloudflare Pages, **date** în Supabase cu RLS multi-tenant. Fără `--dart-define` → demo local.

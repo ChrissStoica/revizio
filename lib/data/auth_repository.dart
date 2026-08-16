@@ -109,4 +109,31 @@ class AuthRepository {
     );
     return result as String;
   }
+
+  /// Updates company capability flags. At least one must remain true.
+  Future<Company> updateCompanyCapabilities({
+    required bool isProvider,
+    required bool isBeneficiary,
+  }) async {
+    if (!isProvider && !isBeneficiary) {
+      throw ArgumentError(
+        'Firma trebuie să fie prestator, beneficiar sau ambele.',
+      );
+    }
+    final profile = await fetchMyProfile();
+    if (profile == null) {
+      throw StateError('Missing company profile');
+    }
+    final c = client!;
+    final row = await c
+        .from('companies')
+        .update({
+          'is_provider': isProvider,
+          'is_beneficiary': isBeneficiary,
+        })
+        .eq('id', profile.companyId)
+        .select()
+        .single();
+    return Company.fromJson(Map<String, dynamic>.from(row));
+  }
 }
