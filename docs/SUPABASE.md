@@ -33,7 +33,7 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **8** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **9** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
@@ -45,6 +45,7 @@ Există **8** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/
 | 6 | `20260816180000_beneficiary_tracked_services.sql` | `tracked_services.customer_id` nullable, check owner path, isolation trigger, index `(company_id, location_id)` |
 | 7 | `20260816200000_notifications.sql` | `notification_preferences` + `notification_outbox`, RLS, enqueue/claim RPCs (service role), mark-read |
 | 8 | `20260817080000_provider_identity.sql` | `provider_profiles` + `provider_services` + `provider_coverage`, RLS privat, publish-ready trigger |
+| 9 | `20260817120000_preferred_providers.sql` | `preferred_providers` bi-company, RLS parties, `search_providers_for_link` |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -54,10 +55,10 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 
 ### Siguranță la rulare manuală
 
-- **Proiect nou/gol:** da — cele 8 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–7): rulează **doar migrarea 8**.
-- **Proiect existent** (doar 1–6): rulează **7**, apoi **8**.
-- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8).
+- **Proiect nou/gol:** da — cele 9 migrări, în ordine, sunt sigure.
+- **Proiect existent** (deja cu migrările 1–8): rulează **doar migrarea 9**.
+- **Proiect existent** (doar 1–7): rulează **8**, apoi **9**.
+- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9).
 
 ### Dependențe între migrări
 
@@ -78,6 +79,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → preferences + outbox + enqueue RPCs
 8 provider_identity
     → provider_profiles + provider_services + provider_coverage
+9 preferred_providers
+    → preferred_providers + search_providers_for_link
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -145,7 +148,7 @@ tracked_service / service_type.
 ## Pași manuali Dashboard (după SQL)
 
 1. Copiază `SUPABASE_URL` + `SUPABASE_ANON_KEY` (anon, **nu** service_role)
-2. Rulează cele **8** migrations, în ordine (sau doar #8 dacă 1–7 există)
+2. Rulează cele **9** migrations, în ordine (sau doar #9 dacă 1–8 există)
 3. Authentication → Providers → **Email**
    - Enable email provider: ON
    - Allow new users to sign up: ON
@@ -237,3 +240,17 @@ Marketplace / preferred providers / service requests.
 - `is_published` = pregătire (nume + ≥1 serviciu activ); **nu** înseamnă listare publică
 - RLS: doar firma proprie (descoperirea publică rămâne pentru M7)
 - Cloud-only în practică; modul local afișează mesaj, fără crash
+
+---
+
+## Prestatori preferați (M5)
+
+- Tabel: `preferred_providers`
+  - `beneficiary_company_id`, `provider_company_id`
+  - `beneficiary_service_type_id` (tipul din catalogul **beneficiarului**)
+  - `location_id` opțional (preferință pe locație; fallback fără locație)
+- RLS: SELECT pentru ambele părți; INSERT/UPDATE/DELETE doar beneficiarul
+- Fără self-link; provider trebuie `is_provider` + `provider_profiles`
+- Căutare controlată: RPC `search_providers_for_link` (nume/CUI, câmpuri minime)
+- UI: detalii serviciu → **Prestatorul meu** (nu creează cereri / programări)
+- Nu este marketplace

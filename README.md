@@ -58,6 +58,7 @@ flutter run \
 6. `supabase/migrations/20260816180000_beneficiary_tracked_services.sql`
 7. `supabase/migrations/20260816200000_notifications.sql`
 8. `supabase/migrations/20260817080000_provider_identity.sql`
+9. `supabase/migrations/20260817120000_preferred_providers.sql`
 
 Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
 

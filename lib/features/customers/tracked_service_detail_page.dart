@@ -13,6 +13,7 @@ import '../../models/tracked_service_overview.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
 import 'widgets/operational_action_dialogs.dart';
+import 'widgets/preferred_provider_section.dart';
 
 class TrackedServiceDetailPage extends ConsumerWidget {
   const TrackedServiceDetailPage({
@@ -207,7 +208,9 @@ class TrackedServiceDetailPage extends ConsumerWidget {
               ),
             ],
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 16),
+          PreferredProviderSection(service: service),
+          const SizedBox(height: 16),
           SectionCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -5,19 +5,19 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 4 — Provider Identity is DONE.** Providers can manage private profile, offerings, coverage, and publish readiness (no marketplace discovery). |
-| **NEXT MILESTONE** | **MILESTONE 5 — Preferred Providers** |
+| **CURRENT STATUS** | **MILESTONE 5 — Preferred Providers is DONE.** Beneficiaries can link a Revizio provider to a local service type (+ optional location) without marketplace discovery. |
+| **NEXT MILESTONE** | **MILESTONE 6 — Service Requests** |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
-| **Do not start** | Marketplace, Service Requests, monetization, contracts until their milestone is NEXT. |
+| **Do not start** | Marketplace, monetization, contracts until their milestone is NEXT. |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M5; it is **not** the NEXT product milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M6; it is **not** the NEXT product milestone.
 
 ---
 
 ## CURRENT STATUS (detail)
 
-### What works today (post-M4)
+### What works today (post-M5)
 
 - Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
 - **Beneficiary workspace**: own locations → own tracked services (no Customer) → dues / calendar / complete → next due.
@@ -25,21 +25,23 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 - Operational workflow: `to_contact → contacted → scheduled → completed` → auto next due.
 - Company flags `is_provider` / `is_beneficiary` (Settings).
 - First-class `locations` + `tracked_services.location_id` + free-text site detail.
-- **Notifications:** company preferences; idempotent `notification_outbox`; in-app inbox; email enqueue/process Edge Functions (Resend when secrets set).
-- **Provider identity:** `provider_profiles` + offerings + coverage (private RLS); Settings → Profil prestator; `is_published` readiness (not discoverable yet).
-- Auth, RLS own-company, Cloudflare Pages deploy, local SharedPreferences fallback.
+- **Notifications:** company preferences; idempotent `notification_outbox`; in-app inbox; email path via Edge Functions when configured.
+- **Provider identity:** private profile + offerings + coverage; publish readiness (not discoverable).
+- **Preferred providers:** beneficiary links a Revizio provider company to a local service type (+ optional location); controlled name/CUI search; UI „Prestatorul meu”.
+- Auth, RLS, Cloudflare Pages, local fallback.
 
 ### What does **not** work yet
 
-- Email delivery remains **blocked** until Resend + cron secrets are configured on the live project.
-- No preferred providers, service requests, marketplace discovery.
-- Migrations `#5`–`#8` must be **applied on live Supabase** if not already.
+- No service requests / quotes / cross-company scheduling (M6).
+- No marketplace discovery (M7).
+- Migrations `#5`–`#9` must be **applied on live Supabase** if not already.
+- Email notifications still need Resend + cron secrets on live.
 
 ### NEXT MILESTONE (actionable)
 
-**MILESTONE 5 — Preferred Providers**
+**MILESTONE 6 — Service Requests**
 
-Goal: beneficiary can pin preferred provider companies per location/service without marketplace spam.
+Goal: request work from preferred (or selected) provider → accept → schedule inspection.
 
 ---
 
@@ -178,10 +180,10 @@ M2 State cleanup       M3 Notifications ✅
         M4 Provider Identity ✅
                  │
                  ▼
-        M5 Preferred Providers  ◄── NEXT
+        M5 Preferred Providers ✅
                  │
                  ▼
-        M6 Service Requests
+        M6 Service Requests  ◄── NEXT
                  │
                  ▼
         M7 Marketplace
@@ -605,7 +607,7 @@ Search, marketplace listing feed, ratings.
 
 ### Status
 
-`NEXT`
+`DONE`
 
 ### Product goal
 
@@ -653,8 +655,18 @@ RLS both sides; uniqueness; beneficiary cannot set preferred to self unless mixe
 
 ### Acceptance criteria
 
-- [ ] Beneficiary sets preferred provider for a service/location.  
-- [ ] UI defaults to preferred path; no automatic competitor list.
+- [x] Beneficiary sets preferred provider for a service/location.  
+- [x] UI defaults to preferred path; no automatic competitor list.
+
+### Delivery notes
+
+- SQL: `supabase/migrations/20260817120000_preferred_providers.sql`
+- Column `beneficiary_service_type_id` = **beneficiary** tenant `service_types` (ADR-009).
+- Self-link **blocked** (ADR-010).
+- Link search: `search_providers_for_link` (minimal fields; requires provider profile; `is_published` not required).
+- UI: tracked service detail → „Prestatorul meu” (beneficiary / own obligation).
+- No service request / schedule side effects.
+- Tests: `test/preferred_providers_test.dart`
 
 ### Explicitly NOT in this milestone
 
@@ -666,7 +678,7 @@ Open marketplace search; quotes; payments.
 
 ### Status
 
-`PLANNED`
+`NEXT`
 
 ### Product goal
 
@@ -846,8 +858,8 @@ Do **not** treat names as frozen; order is what matters.
 | **6** | **Beneficiary ownership** (`20260816180000_...`) | **DONE in repo; apply on live** |
 | **7** | **Notifications prefs + outbox** (`20260816200000_...`) | **DONE in repo; apply on live** |
 | **8** | **Provider identity** (`20260817080000_...`) | **DONE in repo; apply on live** |
-| 9 | Preferred providers | NEXT (M5) |
-| 10 | Service requests (+ quotes?) | M6 |
+| **9** | **Preferred providers** (`20260817120000_...`) | **DONE in repo; apply on live** |
+| 10 | Service requests (+ quotes?) | NEXT (M6) |
 | 11 | Availability / marketplace indexes | M7 |
 | 12 | Ratings / certifications | M8 |
 | 13 | Contracts | M9 |
@@ -895,6 +907,7 @@ Do **not** treat names as frozen; order is what matters.
 | Email delivery needs Resend + cron on live | Outbox `failed` until secrets set | Ops: see `supabase/functions/README.md` |
 | `companies.email` empty → email cannot send | Recipient missing | Users should set firm email in profile/company data |
 | Provider identity is cloud-only in UI | Local mode shows explanation, no SharedPreferences clone | Acceptable; cloud is V2 SoT |
+| Preferred providers are cloud-only | Cross-company concept | Acceptable; no local fake graph |
 
 ---
 
@@ -948,6 +961,24 @@ Do **not** treat names as frozen; order is what matters.
 - **Reason:** Avoid weakening RLS before Preferred Providers / Marketplace exist.  
 - **Consequences:** M7 adds published SELECT carefully; M5 preferred links use company IDs.
 
+### ADR-009 — Preferred links use beneficiary ServiceType IDs only
+
+- **Decision:** `preferred_providers.beneficiary_service_type_id` references the **beneficiary** company's `service_types`. Never compare tenant-local IDs across companies.  
+- **Reason:** Each company has its own ServiceType catalog; provider offerings use a separate optional FK.  
+- **Consequences:** Matching provider offerings by name/taxonomy is deferred; M6 requests use this beneficiary-scoped need + provider company id.
+
+### ADR-010 — Preferred provider cannot be self
+
+- **Decision:** `beneficiary_company_id <> provider_company_id` (DB + app). Mixed companies cannot prefer themselves.  
+- **Reason:** Preferred provider represents an external commercial relationship for later service requests.  
+- **Consequences:** Mixed firms still use provider CRM / own inspections for in-house work.
+
+### ADR-011 — Controlled provider link search (not marketplace)
+
+- **Decision:** `search_providers_for_link` returns minimal identity for `is_provider` companies with a `provider_profiles` row; does not require `is_published`; does not expose CRM/private fields.  
+- **Reason:** Beneficiaries need a way to pick an existing Revizio provider without a public directory.  
+- **Consequences:** Name/CUI search only; marketplace ranking stays M7.
+
 ---
 
 # 8. Product guardrails
@@ -971,30 +1002,29 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5–#8 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary, notifications, provider identity |
-| Edge Functions not deployed / secrets missing | In-app works after enqueue SQL; email stays failed honestly |
+| Migrations #5–#9 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary/notifications/provider/preferred |
+| Edge Functions / Resend may be missing | Email stays failed honestly |
 | `is_published` does not imply public SELECT | Correct until M7 |
-| `RevisionsRepository` unused by AppState | Safe to ignore; cleanup later |
+| Provider link search is name/CUI, not marketplace | Correct for M5 |
+| `RevisionsRepository` unused by AppState | Cleanup later |
 | UserRole unused for authorization | Do not confuse with capabilities |
-| Workspace mode local prefs only | Cross-device sync later |
 
 ---
 
 # 10. How to continue development
 
-1. Confirm migrations **#5**–**#8** applied on live Supabase.  
-2. Deploy Edge Functions + set secrets if email notifications are needed.  
-3. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M5 Preferred Providers**).  
-4. Do not skip to Marketplace.  
-5. Optional parallel: small M2 state extractions when files get painful.
+1. Confirm migrations **#5**–**#9** applied on live Supabase.  
+2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M6 Service Requests**).  
+3. Do not skip to Marketplace.  
+4. Optional parallel: small M2 state extractions when files get painful.
 
 ---
 
 ## CURRENT STATUS
 
-**M4 Provider Identity DONE.** Private provider profile + offerings + coverage + publish readiness. Notifications (M3) and beneficiary mode (M1) preserved.
+**M5 Preferred Providers DONE.** Beneficiaries can pin a Revizio provider per local service type / location. No marketplace, no service requests yet.
 
 ## NEXT MILESTONE
 
-**MILESTONE 5 — Preferred Providers**  
-(Beneficiary pins preferred provider companies; no marketplace feed.)
+**MILESTONE 6 — Service Requests**  
+(Request → accept → schedule inspection with preferred provider.)
