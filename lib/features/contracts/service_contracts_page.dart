@@ -157,8 +157,8 @@ class ServiceContractsPage extends ConsumerWidget {
                         const SizedBox(height: 4),
                         Text(
                           isBeneficiary
-                              ? 'Prestator: ${c.providerDisplayName.isEmpty ? c.providerCompanyId : c.providerDisplayName}'
-                              : 'Beneficiar: ${c.beneficiaryDisplayName.isEmpty ? c.beneficiaryCompanyId : c.beneficiaryDisplayName}',
+                              ? 'Prestator: ${c.providerDisplayName.isEmpty ? 'Prestator' : c.providerDisplayName}'
+                              : 'Beneficiar: ${c.beneficiaryDisplayName.isEmpty ? 'Beneficiar' : c.beneficiaryDisplayName}',
                           style: const TextStyle(color: AppColors.textSecondary),
                         ),
                         Text(

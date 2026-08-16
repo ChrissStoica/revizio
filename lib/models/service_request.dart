@@ -23,6 +23,8 @@ class ServiceRequest {
     this.rejectedAt,
     this.cancelledAt,
     this.completedAt,
+    this.providerDisplayName = '',
+    this.beneficiaryDisplayName = '',
   });
 
   final String id;
@@ -45,6 +47,10 @@ class ServiceRequest {
   final DateTime? rejectedAt;
   final DateTime? cancelledAt;
   final DateTime? completedAt;
+
+  /// Optional UI-only names (not persisted).
+  final String providerDisplayName;
+  final String beneficiaryDisplayName;
 
   DateTime get effectiveScheduleAt => proposedAt ?? requestedAt;
 
@@ -95,6 +101,47 @@ class ServiceRequest {
       rejectedAt: readDateTime(json, const ['rejectedAt', 'rejected_at']),
       cancelledAt: readDateTime(json, const ['cancelledAt', 'cancelled_at']),
       completedAt: readDateTime(json, const ['completedAt', 'completed_at']),
+      providerDisplayName: readString(
+            json,
+            const ['providerDisplayName', 'provider_display_name'],
+          ) ??
+          '',
+      beneficiaryDisplayName: readString(
+            json,
+            const ['beneficiaryDisplayName', 'beneficiary_display_name'],
+          ) ??
+          '',
+    );
+  }
+
+  ServiceRequest copyWith({
+    String? providerDisplayName,
+    String? beneficiaryDisplayName,
+  }) {
+    return ServiceRequest(
+      id: id,
+      beneficiaryCompanyId: beneficiaryCompanyId,
+      providerCompanyId: providerCompanyId,
+      trackedServiceId: trackedServiceId,
+      serviceInspectionId: serviceInspectionId,
+      locationId: locationId,
+      beneficiaryServiceTypeId: beneficiaryServiceTypeId,
+      status: status,
+      requestedAt: requestedAt,
+      proposedAt: proposedAt,
+      beneficiaryMessage: beneficiaryMessage,
+      providerMessage: providerMessage,
+      serviceTitle: serviceTitle,
+      createdBy: createdBy,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      acceptedAt: acceptedAt,
+      rejectedAt: rejectedAt,
+      cancelledAt: cancelledAt,
+      completedAt: completedAt,
+      providerDisplayName: providerDisplayName ?? this.providerDisplayName,
+      beneficiaryDisplayName:
+          beneficiaryDisplayName ?? this.beneficiaryDisplayName,
     );
   }
 

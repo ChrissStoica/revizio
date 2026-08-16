@@ -124,8 +124,55 @@ class ServiceInspectionsRepository {
     return ServiceInspection.fromJson(Map<String, dynamic>.from(row));
   }
 
-  /// Marks completed and creates the next open inspection.
+  /// Marks completed and creates the next open inspection (atomic RPC).
   Future<({ServiceInspection completed, ServiceInspection next})> complete({
+    required String companyId,
+    required ServiceInspection inspection,
+    required TrackedService service,
+    required DateTime completedDate,
+    String notes = '',
+  }) async {
+    try {
+      final row = await _db.rpc(
+        'complete_service_inspection',
+        params: {
+          'p_inspection_id': inspection.id,
+          'p_completed_date':
+              dateOnly(completedDate).toIso8601String().split('T').first,
+          'p_notes': notes.trim().isEmpty ? null : notes.trim(),
+        },
+      );
+      final map = Map<String, dynamic>.from(row as Map);
+      final completedRaw = map['completed'];
+      final nextRaw = map['next'];
+      if (completedRaw is! Map || nextRaw is! Map) {
+        throw StateError('Unexpected complete_service_inspection response.');
+      }
+      return (
+        completed: ServiceInspection.fromJson(
+          Map<String, dynamic>.from(completedRaw),
+        ),
+        next: ServiceInspection.fromJson(Map<String, dynamic>.from(nextRaw)),
+      );
+    } on PostgrestException catch (e) {
+      // Fallback only when migration #15 is not applied yet.
+      if (e.message.contains('complete_service_inspection') ||
+          e.code == 'PGRST202' ||
+          e.message.contains('Could not find the function')) {
+        return _completeLegacyClientSide(
+          companyId: companyId,
+          inspection: inspection,
+          service: service,
+          completedDate: completedDate,
+          notes: notes,
+        );
+      }
+      rethrow;
+    }
+  }
+
+  Future<({ServiceInspection completed, ServiceInspection next})>
+      _completeLegacyClientSide({
     required String companyId,
     required ServiceInspection inspection,
     required TrackedService service,
@@ -148,11 +195,36 @@ class ServiceInspectionsRepository {
         .update(completedPayload)
         .eq('id', inspection.id)
         .eq('company_id', companyId)
+        .neq('status', InspectionOperationalStatus.completed.dbValue)
         .select()
-        .single();
+        .maybeSingle();
+    if (completedRow == null) {
+      throw StateError('Inspection already completed or not found.');
+    }
     final completed = ServiceInspection.fromJson(
       Map<String, dynamic>.from(completedRow),
     );
+
+    final existingOpen = await _db
+        .from('service_inspections')
+        .select()
+        .eq('tracked_service_id', service.id)
+        .eq('company_id', companyId)
+        .inFilter('status', [
+          InspectionOperationalStatus.toContact.dbValue,
+          InspectionOperationalStatus.contacted.dbValue,
+          InspectionOperationalStatus.scheduled.dbValue,
+        ])
+        .limit(1)
+        .maybeSingle();
+    if (existingOpen != null) {
+      return (
+        completed: completed,
+        next: ServiceInspection.fromJson(
+          Map<String, dynamic>.from(existingOpen),
+        ),
+      );
+    }
 
     final nextDue = addCalendarMonths(
       dateOnly(completedDate),

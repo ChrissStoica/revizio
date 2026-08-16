@@ -131,6 +131,36 @@ class ServiceContract {
         'status': status.dbValue,
         'notes': notes,
       };
+
+  ServiceContract copyWith({
+    String? providerDisplayName,
+    String? beneficiaryDisplayName,
+  }) {
+    return ServiceContract(
+      id: id,
+      beneficiaryCompanyId: beneficiaryCompanyId,
+      providerCompanyId: providerCompanyId,
+      title: title,
+      startDate: startDate,
+      status: status,
+      renewalMode: renewalMode,
+      locationId: locationId,
+      beneficiaryServiceTypeId: beneficiaryServiceTypeId,
+      trackedServiceId: trackedServiceId,
+      referenceCode: referenceCode,
+      endDate: endDate,
+      renewalMonths: renewalMonths,
+      notes: notes,
+      createdBy: createdBy,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      activatedAt: activatedAt,
+      terminatedAt: terminatedAt,
+      providerDisplayName: providerDisplayName ?? this.providerDisplayName,
+      beneficiaryDisplayName:
+          beneficiaryDisplayName ?? this.beneficiaryDisplayName,
+    );
+  }
 }
 
 /// Active/draft contract for a tracked service, if any.

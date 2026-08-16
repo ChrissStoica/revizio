@@ -329,8 +329,10 @@ Pe proiect **nou**, aplică migrările **în ordine** (SQL Editor sau `psql`):
 12. `20260818080000_provider_trust.sql` — provider_reviews + trust aggregates + verification foundation
 13. `20260818120000_service_contracts.sql` — service_contracts bi-company + RPCs
 14. `20260818180000_monetization_foundation.sql` — billing_plans + company_subscriptions + entitlements
+15. `20260818200000_post_v2_stabilization.sql` — harden gates/complete/names
 
-Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
+Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).  
+Validare / producție: [docs/POST_V2_VALIDATION.md](docs/POST_V2_VALIDATION.md), [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md).
 
 ---
 

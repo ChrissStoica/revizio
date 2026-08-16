@@ -29,7 +29,7 @@ class CompanyEntitlements {
     maxUsers: -1,
   );
 
-  /// Grandfathered / full access.
+  /// Grandfathered / full access (when subscription successfully loaded as legacy/paid).
   static const fullAccess = CompanyEntitlements(
     canUseMarketplace: true,
     canUseContracts: true,
@@ -37,6 +37,17 @@ class CompanyEntitlements {
     maxLocations: -1,
     maxTrackedServices: -1,
     maxUsers: -1,
+  );
+
+  /// Fail-closed UI default when subscription is unknown/unavailable.
+  /// Mirrors seeded `free` plan — never unlock paid gates on load error.
+  static const freeDefault = CompanyEntitlements(
+    canUseMarketplace: false,
+    canUseContracts: false,
+    canUseProviderProfile: true,
+    maxLocations: 5,
+    maxTrackedServices: 50,
+    maxUsers: 3,
   );
 
   factory CompanyEntitlements.fromJson(Map<String, dynamic>? json) {

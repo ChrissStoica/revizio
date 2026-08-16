@@ -5,13 +5,15 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 10 — Monetization is DONE.** Plans, company subscriptions, entitlements, manual billing provider, Settings billing UI, proof gates (marketplace/contracts + location/service limits). **No live checkout.** |
-| **NEXT** | **POST-V2 / VALIDATION** — deploy/sync production, test with real users, gather feedback, validate monetization. **Do not invent M11.** |
+| **V2 PRODUCT ROADMAP** | **COMPLETE** (M0–M10; M2 remains incremental debt) |
+| **CURRENT PHASE** | **POST-V2 VALIDATION** — production readiness + real provider/beneficiary testing |
+| **CURRENT STATUS** | M10 Monetization DONE at `cc6ddd2`; post-V2 stabilization migration **#15** + checklists |
+| **Checklists** | [POST_V2_VALIDATION.md](POST_V2_VALIDATION.md) · [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
-| **Do not start** | New product feature milestones until validation. |
+| **Do not start** | M11 or new product feature milestones |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs during validation; it is **not** a product NEXT milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) during validation; it is **not** a product milestone.
 
 ---
 
@@ -37,13 +39,15 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 - Contract expiration outbox alerts deferred.
 - No admin console UI (plan changes via `admin_set_company_plan` service_role).
 
-### NEXT (actionable) — POST-V2 VALIDATION
+### CURRENT PHASE — POST-V2 VALIDATION
 
-1. Apply pending migrations on live.
-2. Test M0–M10 flows with real providers/beneficiaries.
-3. Gather feedback; fix bugs.
-4. Validate whether/how to charge (then pick a billing provider).
+1. Apply migrations **#5–#15** on live (see [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md)).
+2. Run [POST_V2_VALIDATION.md](POST_V2_VALIDATION.md) with real providers/beneficiaries.
+3. Gather feedback; fix bugs only.
+4. Validate monetization hypothesis; then pick a billing provider if charging makes sense.
 5. Optional: incremental M2 state cleanup when files hurt.
+
+**Do not invent M11.**
 
 ---
 
@@ -975,6 +979,7 @@ Do **not** treat names as frozen; order is what matters.
 | 12 | Provider trust / reviews | **DONE in repo; apply on live** (`20260818080000_...`) |
 | 13 | Service contracts | **DONE in repo; apply on live** (`20260818120000_...`) |
 | 14 | Billing / entitlements | **DONE in repo; apply on live** (`20260818180000_...`) |
+| 15 | Post-V2 stabilization | **DONE in repo; apply on live** (`20260818200000_...`) |
 
 **Rule:** additive migrations; zero destructive drops without a dedicated cleanup milestone and data audit.
 
@@ -1029,7 +1034,8 @@ Do **not** treat names as frozen; order is what matters.
 | Contracts are cloud-only | Cross-company | Acceptable; no fake local graph |
 | Live checkout not chosen | Manual upgrades only | Acceptable until monetization validated |
 | `legacy` plan is grandfather | New companies get `free` | Document when ending grandfather |
-| Fail-open entitlements if M10 migration missing | Temporary full access on client load error | Remove once #14 applied everywhere |
+| Client entitlements fail closed (`freeDefault`) when billing unloadable | Paid UI gated until #14+#15 | Correct after post-V2; apply migrations |
+| Migrations #5–#15 may be unapplied on live | Apply before validation | See PRODUCTION_READINESS |
 | max_users not enforced server-side | Soft display only | Enforce when invites ship |
 
 ---
@@ -1240,11 +1246,17 @@ Do **not** treat names as frozen; order is what matters.
 - **Reason:** Client-only paywalls are bypassable.  
 - **Consequences:** UI mirrors gates for UX; security is DB.
 
-### ADR-035 — Fail-open client until billing migration present
+### ADR-035 — Client entitlements fail closed for paid gates
 
-- **Decision:** If billing load fails (tables missing), client temporarily treats entitlements as full access; local mode uses restricted demo entitlements.  
-- **Reason:** Live may lag migrations #5–#14; core product must not brick.  
-- **Consequences:** Remove fail-open once production is confirmed on #14.
+- **Decision:** If billing load fails or is still loading, client uses `CompanyEntitlements.freeDefault` (no marketplace/contracts). Local mode uses `localDemo`. Successful load applies subscription entitlements (including grandfathered `legacy`).  
+- **Reason:** Security/feature gates must not unlock paid UI on missing tables or transient errors once monetization exists. Server RPCs remain authoritative.  
+- **Consequences:** Until #14+#15 are applied, paid UI stays gated; apply migrations promptly for legacy companies.
+
+### ADR-036 — Post-V2 stabilization before validation
+
+- **Decision:** Additive migration #15 gates marketplace detail, scopes contract expiry sync, atomic inspection complete + one-open index, related-company display names, tighter entitlement helper access, notification prefs revoke, admin plan GRANT.  
+- **Reason:** Confirmed production blockers from post-V2 audit — not new product features.  
+- **Consequences:** Apply #15 before treating free-plan gates and completion as production-safe.
 
 ---
 
@@ -1269,7 +1281,7 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5–#14 in repo; may be **unapplied** on live Supabase | Apply before cloud billing/gates |
+| Migrations #5–#15 in repo; may be **unapplied** on live Supabase | Apply before cloud billing/gates/stabilization |
 | Edge Functions / Resend may be missing | Email stays failed honestly |
 | `is_published` enables marketplace RPC visibility | Correct for M7; still no broad public SELECT |
 | Provider link search is name/CUI, not marketplace | Correct for M5; marketplace is separate |
@@ -1293,8 +1305,8 @@ Before any feature, answer:
 
 ## CURRENT STATUS
 
-**M10 Monetization DONE.** Plans + subscriptions + entitlements + manual activation + Settings billing UI + proof gates. No live checkout. **V2 product roadmap complete.**
+**V2 PRODUCT ROADMAP = COMPLETE.** M10 Monetization DONE (`cc6ddd2`). Post-V2 stabilization (#15) + production/validation checklists.
 
-## NEXT
+## CURRENT PHASE
 
-**POST-V2 / VALIDATION** — deploy/sync, test with real users, gather feedback, validate charging. Do not auto-start another feature milestone.
+**POST-V2 VALIDATION** — [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) · [POST_V2_VALIDATION.md](POST_V2_VALIDATION.md). Do not invent M11.

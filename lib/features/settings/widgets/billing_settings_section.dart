@@ -71,8 +71,8 @@ class BillingSettingsSection extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               const Text(
-                'Dacă migrarea M10 nu e aplicată încă, firma rămâne cu acces '
-                'complet până la sincronizare.',
+                'Dacă migrarea de facturare nu e aplicată încă, planurile '
+                'premium apar blocate până la sincronizare (fail-closed).',
                 style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 12),

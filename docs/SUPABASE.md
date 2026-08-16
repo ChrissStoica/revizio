@@ -33,7 +33,7 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **14** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **15** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
@@ -51,6 +51,7 @@ Există **14** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou
 | 12 | `20260818080000_provider_trust.sql` | `provider_reviews`, certifications, verification_status, trust RPCs, marketplace aggregates |
 | 13 | `20260818120000_service_contracts.sql` | `service_contracts` bi-company, RLS SELECT parties, create/update/activate/terminate RPCs |
 | 14 | `20260818180000_monetization_foundation.sql` | `billing_plans`, `company_subscriptions`, entitlements helpers, usage limits, gates pe marketplace/contracts, `admin_set_company_plan` |
+| 15 | `20260818200000_post_v2_stabilization.sql` | Gate marketplace detail, sync contracte scoped, complete inspection atomic, related company names, security harden |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -60,9 +61,9 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 
 ### Siguranță la rulare manuală
 
-- **Proiect nou/gol:** da — cele 14 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–13): rulează **doar migrarea 14**.
-- **Proiect existent** (doar 1–12): rulează **13**, apoi **14**.
+- **Proiect nou/gol:** da — cele 15 migrări, în ordine, sunt sigure.
+- **Proiect existent** (deja cu migrările 1–14): rulează **doar migrarea 15**.
+- **Proiect existent** (1–13): rulează **14**, apoi **15**.
 - **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9, 10, 12, 13, 14).
 
 ### Dependențe între migrări
@@ -96,6 +97,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → service_contracts + beneficiary write RPCs + expire sync
 14 monetization_foundation
     → billing_plans + company_subscriptions + entitlement gates + usage triggers
+15 post_v2_stabilization
+    → marketplace detail gate + scoped expiry sync + complete_service_inspection + related names
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -163,7 +166,7 @@ tracked_service / service_type.
 ## Pași manuali Dashboard (după SQL)
 
 1. Copiază `SUPABASE_URL` + `SUPABASE_ANON_KEY` (anon, **nu** service_role)
-2. Rulează cele **14** migrations, în ordine (sau doar #14 dacă 1–13 există)
+2. Rulează cele **15** migrations, în ordine (sau doar #15 dacă 1–14 există)
 3. Authentication → Providers → **Email**
    - Enable email provider: ON
    - Allow new users to sign up: ON
@@ -355,3 +358,17 @@ Marketplace / preferred providers / service requests.
 - Gate-uri server: `search_marketplace_providers`, `create_service_contract`; trigger pe insert `locations` / `tracked_services`
 - Provider facturare: `manual` (activ) + câmpuri placeholder Stripe/LemonSqueezy/Paddle — **fără checkout live**
 - UI: Setări → Plan & facturare; CTA „Contactează-ne / Upgrade disponibil în curând”
+
+---
+
+## Post-V2 stabilization (#15)
+
+- Gate `get_marketplace_provider_detail` cu `can_use_marketplace`
+- `sync_expired_service_contracts` doar pe contractele unde caller e parte
+- `complete_service_inspection` atomic + index unic pe inspecție open
+- `get_related_company_summaries` pentru nume UI (fără UUID)
+- `ensure_notification_preferences(uuid)` doar `service_role`
+- `GRANT admin_set_company_plan` → `service_role`
+- Entitlement helpers: authenticated doar pe firma proprie
+- `accept_service_request`: schedule trebuie să aplice; un singur `accepted` per inspecție
+

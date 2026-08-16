@@ -29,6 +29,12 @@ void main() {
       expect(CompanyEntitlements.localDemo.maxLocations, -1);
     });
 
+    test('freeDefault fails closed for paid gates', () {
+      expect(CompanyEntitlements.freeDefault.canUseMarketplace, isFalse);
+      expect(CompanyEntitlements.freeDefault.canUseContracts, isFalse);
+      expect(CompanyEntitlements.freeDefault.maxLocations, 5);
+    });
+
     test('fullAccess grandfather entitlements', () {
       expect(CompanyEntitlements.fullAccess.canUseMarketplace, isTrue);
       expect(CompanyEntitlements.fullAccess.canUseContracts, isTrue);

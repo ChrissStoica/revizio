@@ -31,7 +31,7 @@ class BillingState {
 
   CompanyEntitlements get entitlements {
     if (cloudOnly) return CompanyEntitlements.localDemo;
-    return subscription?.entitlements ?? CompanyEntitlements.fullAccess;
+    return subscription?.entitlements ?? CompanyEntitlements.freeDefault;
   }
 
   static const empty = BillingState();
@@ -102,7 +102,7 @@ class BillingNotifier extends Notifier<BillingState> {
       );
     } catch (e) {
       if (generation != _generation) return;
-      // Fail open for core product if billing tables not migrated yet.
+      // Fail closed for paid gates if billing cannot load.
       state = BillingState(
         errorMessage: mapAuthErrorToMessage(e),
         subscription: null,
@@ -116,11 +116,10 @@ final companyEntitlementsProvider = Provider<CompanyEntitlements>((ref) {
   if (!cloud) return CompanyEntitlements.localDemo;
   final billing = ref.watch(billingProvider);
   if (billing.loading && billing.subscription == null) {
-    // During load, do not lock V2 features for grandfathered majority.
-    return CompanyEntitlements.fullAccess;
+    return CompanyEntitlements.freeDefault;
   }
   if (billing.errorMessage != null && billing.subscription == null) {
-    return CompanyEntitlements.fullAccess;
+    return CompanyEntitlements.freeDefault;
   }
   return billing.entitlements;
 });

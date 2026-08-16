@@ -116,6 +116,11 @@ class _RequestCard extends ConsumerWidget {
           ),
           const SizedBox(height: 4),
           Text(
+            'De la: ${request.beneficiaryDisplayName.isEmpty ? 'Beneficiar' : request.beneficiaryDisplayName}',
+            style: const TextStyle(color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 4),
+          Text(
             'Status: ${request.status.labelRo}',
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
