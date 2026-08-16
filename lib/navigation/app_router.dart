@@ -14,6 +14,8 @@ import '../features/customers/tracked_service_detail_page.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/locations/company_locations_page.dart';
 import '../features/locations/location_detail_page.dart';
+import '../features/marketplace/marketplace_provider_detail_page.dart';
+import '../features/marketplace/marketplace_search_page.dart';
 import '../features/notifications/notifications_inbox_page.dart';
 import '../features/revisions/revisions_page.dart';
 import '../features/service_requests/service_requests_inbox_page.dart';
@@ -72,6 +74,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           if (!canBeneficiary || mode != WorkspaceMode.beneficiary) {
             return canProvider ? '/customers' : '/';
           }
+        }
+        if (loc == '/marketplace' || loc.startsWith('/marketplace/')) {
+          return canProvider ? '/customers' : '/';
         }
       }
       return null;
@@ -180,6 +185,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             pageBuilder: (context, state) => const NoTransitionPage(
               child: CalendarPage(),
             ),
+          ),
+          GoRoute(
+            path: '/marketplace',
+            pageBuilder: (context, state) {
+              final q = state.uri.queryParameters;
+              return NoTransitionPage(
+                child: MarketplaceSearchPage(
+                  trackedServiceId: q['trackedServiceId'],
+                  locationId: q['locationId'],
+                ),
+              );
+            },
+            routes: [
+              GoRoute(
+                path: 'providers/:companyId',
+                pageBuilder: (context, state) {
+                  final companyId = state.pathParameters['companyId']!;
+                  final q = state.uri.queryParameters;
+                  return NoTransitionPage(
+                    child: MarketplaceProviderDetailPage(
+                      providerCompanyId: companyId,
+                      trackedServiceId: q['trackedServiceId'],
+                      locationId: q['locationId'],
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
           GoRoute(
             path: '/service-requests',
@@ -361,6 +394,7 @@ String pageTitleForLocation(
     return mode == WorkspaceMode.beneficiary ? 'Scadențe' : 'Revizii';
   }
   if (location.startsWith('/calendar')) return 'Calendar';
+  if (location.startsWith('/marketplace')) return 'Marketplace';
   if (location.startsWith('/service-requests')) return 'Cereri servicii';
   if (location.startsWith('/notifications')) return 'Notificări';
   if (location.startsWith('/settings')) return 'Setări';

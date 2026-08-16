@@ -5,19 +5,19 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 6 — Service Requests is DONE.** Beneficiaries can request work from a Preferred Provider; providers respond in Cereri (accept / reject / propose date); accept schedules the beneficiary-owned `ServiceInspection`. |
-| **NEXT MILESTONE** | **MILESTONE 7 — Marketplace** |
+| **CURRENT STATUS** | **MILESTONE 7 — Marketplace is DONE.** Beneficiaries can explicitly search published providers (Caută alt prestator / Găsește prestator) and send an M6 ServiceRequest without replacing Preferred Provider. |
+| **NEXT MILESTONE** | **MILESTONE 8 — Trust** |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
 | **Do not start** | Monetization, contracts until their milestone is NEXT. |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M7; it is **not** the NEXT product milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M8; it is **not** the NEXT product milestone.
 
 ---
 
 ## CURRENT STATUS (detail)
 
-### What works today (post-M6)
+### What works today (post-M7)
 
 - Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
 - **Beneficiary workspace**: own locations → own tracked services (no Customer) → dues / calendar / complete → next due.
@@ -26,23 +26,24 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 - Company flags `is_provider` / `is_beneficiary` (Settings).
 - First-class `locations` + `tracked_services.location_id` + free-text site detail.
 - **Notifications:** company preferences; idempotent `notification_outbox`; in-app inbox; email path via Edge Functions when configured.
-- **Provider identity:** private profile + offerings + coverage; publish readiness (not discoverable).
+- **Provider identity:** private profile + offerings + coverage; publish readiness (not discoverable until published).
 - **Preferred providers:** beneficiary links a Revizio provider company to a local service type (+ optional location); controlled name/CUI search; UI „Prestatorul meu”.
-- **Service requests:** cross-company `service_requests` (beneficiary ↔ provider); RPCs for create/accept/reject/propose/cancel; provider inbox **Cereri**; accept sets beneficiary `ServiceInspection.scheduled_date` + `scheduled`; complete inspection syncs request → `completed`.
+- **Service requests:** cross-company `service_requests`; provider inbox **Cereri**; accept schedules beneficiary inspection.
+- **Marketplace:** explicit discovery of **published** providers via RPC; service matching by offering title (not tenant type IDs); selection creates M6 request without auto-preferred.
 - Auth, RLS, Cloudflare Pages, local fallback.
 
 ### What does **not** work yet
 
-- No marketplace discovery (M7).
-- Migrations `#5`–`#10` must be **applied on live Supabase** if not already.
+- No ratings / verification / certifications (M8).
+- Migrations `#5`–`#11` must be **applied on live Supabase** if not already.
 - Email notifications still need Resend + cron secrets on live.
-- Service-request events are not pushed into `notification_outbox` (provider/beneficiary see status in Cereri / service detail).
+- Service-request events are not pushed into `notification_outbox`.
 
 ### NEXT MILESTONE (actionable)
 
-**MILESTONE 7 — Marketplace**
+**MILESTONE 8 — Trust**
 
-Goal: find published providers when the beneficiary explicitly searches beyond preferred.
+Goal: ratings/reviews after completed work; verification/certifications.
 
 ---
 
@@ -187,10 +188,10 @@ M2 State cleanup       M3 Notifications ✅
         M6 Service Requests ✅
                  │
                  ▼
-        M7 Marketplace  ◄── NEXT
+        M7 Marketplace ✅
                  │
                  ▼
-        M8 Trust
+        M8 Trust  ◄── NEXT
                  │
                  ▼
         M9 Contracts
@@ -750,7 +751,7 @@ Open discovery marketplace; payments; chat; automatic Customer CRM create; outbo
 
 ### Status
 
-`NEXT`
+`DONE`
 
 ### Product goal
 
@@ -766,29 +767,38 @@ M4 + M6; preferred (M5) must remain default path.
 
 ### Domain changes
 
-Search/query models; published provider filters (zone, service, availability).
+Marketplace search/detail models over existing ProviderProfile / offerings / coverage.  
+No availability calendar. No second request engine.
 
 ### Database changes
 
-Possibly availability tables; search indexes; keep requests table for outcomes.
+- Migration `#11` `20260817200000_marketplace_discovery.sql`
+- `normalize_marketplace_text`, `search_marketplace_providers`, `get_marketplace_provider_detail`
+- Indexes for active offerings / coverage lookup
+- Own-company RLS on provider_* **unchanged** — discovery only via RPC
 
 ### RLS / Security
 
-Public/authenticated read of **published** profiles only; writes still own-company.
+SECURITY DEFINER RPCs return only published, marketplace-safe fields.  
+Unpublished providers invisible. No Customer / private member leakage.
 
 ### UI / UX
 
-Button **„Caută alt prestator”** only — never auto-replace preferred.
+- Preferred exists → **Caută alt prestator** (never auto-show competitors)
+- No preferred → **Găsește prestator**
+- `/marketplace` search + `/marketplace/providers/:id` detail → **Solicită serviciul** (M6)
 
 ### Acceptance criteria
 
-- [ ] Search returns compatible published providers.  
-- [ ] Selecting one creates ServiceRequest (M6).  
-- [ ] Preferred path unchanged as default.
+- [x] Search returns compatible published providers.  
+- [x] Selecting one creates ServiceRequest (M6).  
+- [x] Preferred path unchanged as default; marketplace does not auto-set preferred.  
+- [x] Unpublished / no active offering excluded.  
+- [x] Service matching does not compare tenant-local type IDs.
 
 ### Explicitly NOT in this milestone
 
-Ads ranking dark patterns; forcing marketplace on every due date.
+Ads ranking; ratings; verification; fake availability; forcing marketplace on every due date.
 
 ---
 
@@ -796,7 +806,7 @@ Ads ranking dark patterns; forcing marketplace on every due date.
 
 ### Status
 
-`LATER`
+`NEXT`
 
 ### Product goal
 
@@ -869,8 +879,8 @@ Do **not** treat names as frozen; order is what matters.
 | **8** | **Provider identity** (`20260817080000_...`) | **DONE in repo; apply on live** |
 | **9** | **Preferred providers** (`20260817120000_...`) | **DONE in repo; apply on live** |
 | 10 | Service requests | **DONE in repo; apply on live** (`20260817180000_...`) |
-| 11 | Availability / marketplace indexes | NEXT (M7) |
-| 12 | Ratings / certifications | M8 |
+| 11 | Marketplace discovery RPCs | **DONE in repo; apply on live** (`20260817200000_...`) |
+| 12 | Ratings / certifications | NEXT (M8) |
 | 13 | Contracts | M9 |
 | 14 | Billing / entitlements | M10 |
 
@@ -919,6 +929,8 @@ Do **not** treat names as frozen; order is what matters.
 | Preferred providers are cloud-only | Cross-company concept | Acceptable; no local fake graph |
 | Service requests are cloud-only | Cross-company coordination | Acceptable; local shows unavailable |
 | Request events not in notification_outbox | Parties see Cereri / service detail | Optional M3 hook later if needed |
+| Marketplace is cloud-only | Discovery RPC | Acceptable; no fake local catalog |
+| Marketplace matching is title/coverage text | No global taxonomy | Acceptable until shared taxonomy needed |
 
 ---
 
@@ -1020,6 +1032,36 @@ Do **not** treat names as frozen; order is what matters.
 - **Reason:** Fragile dual-party UPDATE policies; prevent field spoofing (beneficiary cannot fake provider response).  
 - **Consequences:** Clients call RPCs; SELECT remains party-scoped RLS.
 
+### ADR-017 — Marketplace discovery via RPC, not public RLS
+
+- **Decision:** Keep own-company RLS on `provider_profiles` / `provider_services` / `provider_coverage`. Expose published data only through `search_marketplace_providers` and `get_marketplace_provider_detail` (SECURITY DEFINER, filtered).  
+- **Reason:** Avoid broad SELECT policies that risk leaking unpublished or private columns.  
+- **Consequences:** Clients never query provider_* for third parties directly for marketplace.
+
+### ADR-018 — Marketplace service matching is text-based (ADR-009)
+
+- **Decision:** Match beneficiary need to provider offerings via normalized title/description; never equate tenant-local `service_type_id` across companies.  
+- **Reason:** ServiceTypes remain company catalogs.  
+- **Consequences:** Optional future taxonomy can add keys without changing this rule.
+
+### ADR-019 — Coverage filter excludes non-matching when city set
+
+- **Decision:** Empty city filter includes published providers even with no coverage rows (coverage unspecified). Non-empty city filter requires match on coverage city/county, coverage_summary, or company city.  
+- **Reason:** Simple, honest geo without GPS.  
+- **Consequences:** Providers should fill coverage for local discovery.
+
+### ADR-020 — Marketplace selection does not mutate PreferredProvider
+
+- **Decision:** Choosing a marketplace provider only supplies `provider_company_id` for M6 `create_service_request`. Preferred links stay separate M5 actions.  
+- **Reason:** Preferred is an explicit commercial relationship; discovery is optional alternative.  
+- **Consequences:** UI copy states preferred is unchanged after solicit.
+
+### ADR-021 — Marketplace reuses ServiceRequest (M6)
+
+- **Decision:** No marketplace-specific request table or status machine.  
+- **Reason:** North Star already has request → accept → schedule → complete.  
+- **Consequences:** M7 is discovery only; negotiation stays M6.
+
 ---
 
 # 8. Product guardrails
@@ -1043,10 +1085,10 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5–#10 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary/notifications/provider/preferred/requests |
+| Migrations #5–#11 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary/notifications/provider/preferred/requests/marketplace |
 | Edge Functions / Resend may be missing | Email stays failed honestly |
-| `is_published` does not imply public SELECT | Correct until M7 |
-| Provider link search is name/CUI, not marketplace | Correct for M5 |
+| `is_published` enables marketplace RPC visibility | Correct for M7; still no broad public SELECT |
+| Provider link search is name/CUI, not marketplace | Correct for M5; marketplace is separate |
 | Service requests use RPC transitions only | Correct for M6 dual-party security |
 | `RevisionsRepository` unused by AppState | Cleanup later |
 | UserRole unused for authorization | Do not confuse with capabilities |
@@ -1055,8 +1097,8 @@ Before any feature, answer:
 
 # 10. How to continue development
 
-1. Confirm migrations **#5**–**#10** applied on live Supabase.  
-2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M7 Marketplace**).  
+1. Confirm migrations **#5**–**#11** applied on live Supabase.  
+2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M8 Trust**).  
 3. Do not skip to monetization/contracts.  
 4. Optional parallel: small M2 state extractions when files get painful.
 
@@ -1064,9 +1106,9 @@ Before any feature, answer:
 
 ## CURRENT STATUS
 
-**M6 Service Requests DONE.** Beneficiaries can solicit preferred providers; providers respond in Cereri; accept schedules the beneficiary inspection. No marketplace yet.
+**M7 Marketplace DONE.** Beneficiaries can explicitly discover published providers and send M6 requests without replacing Preferred Provider. No ratings/verification yet.
 
 ## NEXT MILESTONE
 
-**MILESTONE 7 — Marketplace**  
-Find published providers when the beneficiary explicitly searches beyond preferred.
+**MILESTONE 8 — Trust**  
+Ratings/reviews after completed work; verification/certifications.

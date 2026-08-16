@@ -17,7 +17,7 @@ Poate rula în două moduri:
 - **Cloud (Supabase):** autentificare, multi-tenant pe firmă, clienți / servicii / inspecții / tipuri / locații în baza de date.
 - **Local:** fără `--dart-define`, SharedPreferences + seed demo, fără gate de login.
 
-**V2 (fără marketplace public):** firmele au `is_provider` / `is_beneficiary`; locațiile firmei sunt first-class (`locations`); serviciile au `location_id` + text „detaliu locație”. Prestatorul păstrează CRM-ul pe clienți; beneficiarul urmărește obligații proprii pe locații (`customer_id` null) cu switch de workspace când firma e ambele. Notificări: preferințe + outbox idempotent + inbox în app; email via Edge Functions când Resend e configurat. Prestatorii pot configura **profil + oferte + acoperire** privat (`is_published` = readiness, nu descoperire). Beneficiarii pot seta **Prestatorul meu** (Company↔Company) pe tip de serviciu / locație și pot **solicita serviciul** (`service_requests`); prestatorul răspunde în **Cereri** (accept / refuz / propune dată). Acceptarea programează inspecția deținută de beneficiar.
+**V2:** firmele au `is_provider` / `is_beneficiary`; locațiile firmei sunt first-class (`locations`); serviciile au `location_id` + text „detaliu locație”. Prestatorul păstrează CRM-ul pe clienți; beneficiarul urmărește obligații proprii pe locații (`customer_id` null) cu switch de workspace când firma e ambele. Notificări: preferințe + outbox idempotent + inbox în app; email via Edge Functions când Resend e configurat. Prestatorii pot configura **profil + oferte + acoperire** privat și le pot **publica** pentru marketplace. Beneficiarii pot seta **Prestatorul meu**, pot **solicita serviciul** (`service_requests`), și pot **căuta explicit** prestatori publicați în marketplace (fără înlocuire automată a preferatului).
 
 **Dezvoltare V2:** planul principal (status, NEXT milestone, ADR) este în [docs/REVIZIO_V2_ROADMAP.md](docs/REVIZIO_V2_ROADMAP.md).
 
@@ -106,6 +106,7 @@ supabase/migrations/
   20260817080000_provider_identity.sql
   20260817120000_preferred_providers.sql
   20260817180000_service_requests.sql
+  20260817200000_marketplace_discovery.sql
 
 web/
   _redirects                # SPA fallback Cloudflare
@@ -184,6 +185,12 @@ Coordonare între `beneficiary_company_id` și `provider_company_id` pe o inspec
 a beneficiarului. Nu înlocuiește TrackedService / ServiceInspection. Statusuri:
 `sent` → `accepted` / `rejected` / `reschedule_proposed` / `cancelled` / `completed`.
 
+### Marketplace (descoperire)
+
+Căutare explicită de prestatori **publicați** (RPC). Potrivirea serviciului e pe titlul
+ofertei (nu pe `service_type_id` cross-tenant). Selectarea creează o cerere M6;
+nu setează automat Prestatorul meu.
+
 ### Tip serviciu (`ServiceType`)
 
 | Câmp | Descriere |
@@ -246,9 +253,11 @@ Ecrane: Login, Register, Forgot password.
 | `/customers`, `/customers/:id` | Clienți + detalii (workspace prestator) |
 | `/customers/:id/services/:serviceId` | Detalii serviciu pe client |
 | `/locations`, `/locations/:id` | Locații firmă + servicii proprii (workspace beneficiar) |
-| `/locations/:id/services/:serviceId` | Detalii serviciu pe locație (+ Prestatorul meu + Solicită serviciul) |
+| `/locations/:id/services/:serviceId` | Detalii serviciu pe locație (+ Prestatorul meu + Solicită + marketplace) |
 | `/revisions` | Listă / filtre temporale + operaționale |
 | `/calendar` | Scadențe și programări pe lună |
+| `/marketplace` | Căutare prestatori publicați (beneficiar, explicit) |
+| `/marketplace/providers/:companyId` | Detaliu public prestator + Solicită serviciul (M6) |
 | `/service-requests` | Cereri servicii (inbox prestator) |
 | `/notifications` | Inbox alerte scadență (in-app) |
 | `/settings` | Tipuri, capabilities, **profil prestator**, locații CRUD, notificări, logout |
@@ -295,6 +304,7 @@ Pe proiect **nou**, aplică migrările **în ordine** (SQL Editor sau `psql`):
 8. `20260817080000_provider_identity.sql` — provider_profiles / services / coverage
 9. `20260817120000_preferred_providers.sql` — preferred_providers + link search
 10. `20260817180000_service_requests.sql` — service_requests bi-company + transition RPCs
+11. `20260817200000_marketplace_discovery.sql` — marketplace search/detail RPCs
 
 Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
 
@@ -323,7 +333,7 @@ Vezi [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md).
 
 ## 12. Ce nu este implementat încă
 
-- Marketplace public / descoperire prestatori (M7)
+- Ratings / verificări / certificări (M8)
 - Quotes / chat / plăți / contracte / abonamente
 - SMS / WhatsApp / push complex
 - Documente / Storage

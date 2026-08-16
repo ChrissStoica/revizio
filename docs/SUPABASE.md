@@ -33,7 +33,7 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **10** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **11** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
@@ -47,6 +47,7 @@ Există **10** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou
 | 8 | `20260817080000_provider_identity.sql` | `provider_profiles` + `provider_services` + `provider_coverage`, RLS privat, publish-ready trigger |
 | 9 | `20260817120000_preferred_providers.sql` | `preferred_providers` bi-company, RLS parties, `search_providers_for_link` |
 | 10 | `20260817180000_service_requests.sql` | `service_requests` bi-company, RLS SELECT parties, transition RPCs, sync completed |
+| 11 | `20260817200000_marketplace_discovery.sql` | `normalize_marketplace_text`, `search_marketplace_providers`, `get_marketplace_provider_detail` |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -56,9 +57,9 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 
 ### Siguranță la rulare manuală
 
-- **Proiect nou/gol:** da — cele 10 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–9): rulează **doar migrarea 10**.
-- **Proiect existent** (doar 1–8): rulează **9**, apoi **10**.
+- **Proiect nou/gol:** da — cele 11 migrări, în ordine, sunt sigure.
+- **Proiect existent** (deja cu migrările 1–10): rulează **doar migrarea 11**.
+- **Proiect existent** (doar 1–9): rulează **10**, apoi **11**.
 - **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9, 10).
 
 ### Dependențe între migrări
@@ -84,6 +85,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → preferred_providers + search_providers_for_link
 10 service_requests
     → service_requests + transition RPCs + completed sync
+11 marketplace_discovery
+    → normalize_marketplace_text + search/detail RPCs
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -279,3 +282,22 @@ Marketplace / preferred providers / service requests.
 - Completare inspecție → trigger marchează cererea `accepted` ca `completed`
 - Nu creează rând `customers` la prestator
 - Cloud-only în UI; local afișează indisponibil
+
+---
+
+## Marketplace (M7)
+
+- Fără tabele noi de identitate — reutilizează M4 (`provider_profiles` / `provider_services` / `provider_coverage`)
+- RLS own-company pe tabelele provider **neschimbat**
+- Descoperire doar prin RPC:
+  - `normalize_marketplace_text` — diacritice RO → ascii
+  - `search_marketplace_providers(service, city, name, limit)` — doar `is_published` + ≥1 ofertă activă
+  - `get_marketplace_provider_detail(company_id)` — câmpuri publice + offerings + coverage
+- Potrivire serviciu: titlu/descriere ofertă (nu `service_type_id` cross-tenant)
+- Filtru oraș: coverage city/county, `coverage_summary`, sau `companies.city`
+  - fără filtru oraș → includ și „acoperire nespecificată”
+  - cu filtru → exclud fără semnal geo potrivit
+- Disponibilitate: **nu** e modelată; data se negociază în M6
+- UI: **Caută alt prestator** / **Găsește prestator** → `/marketplace` → detaliu → **Solicită serviciul** (M6)
+- Nu setează automat Preferred Provider
+- Cloud-only

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common_widgets.dart';
@@ -106,8 +107,8 @@ class PreferredProviderSection extends ConsumerWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'Relație comercială existentă. Nu se afișează concurenți — '
-            'căutarea în marketplace vine ulterior.',
+            'Relație comercială existentă. Marketplace-ul apare doar dacă '
+            'cauți explicit un alt prestator.',
             style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
           ),
           const SizedBox(height: 12),
@@ -118,16 +119,27 @@ class PreferredProviderSection extends ConsumerWidget {
             )
           else if (preferred == null) ...[
             const Text(
-              'Niciun prestator preferat pentru acest tip / locație.',
+              'Nu ai un prestator asociat pentru acest tip / locație.',
               style: TextStyle(color: AppColors.textSecondary),
             ),
             const SizedBox(height: 12),
-            FilledButton.icon(
-              onPressed: prefs.saving
-                  ? null
-                  : () => _pickProvider(context, ref, typeId),
-              icon: const Icon(Icons.handshake_outlined),
-              label: const Text('Alege prestator'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  onPressed: prefs.saving
+                      ? null
+                      : () => _pickProvider(context, ref, typeId),
+                  icon: const Icon(Icons.handshake_outlined),
+                  label: const Text('Alege prestator'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _openMarketplace(context),
+                  icon: const Icon(Icons.storefront_outlined),
+                  label: const Text('Găsește prestator'),
+                ),
+              ],
             ),
           ] else ...[
             Text(
@@ -167,6 +179,11 @@ class PreferredProviderSection extends ConsumerWidget {
                       : () => _pickProvider(context, ref, typeId),
                   child: const Text('Schimbă prestator'),
                 ),
+                OutlinedButton.icon(
+                  onPressed: () => _openMarketplace(context),
+                  icon: const Icon(Icons.storefront_outlined, size: 18),
+                  label: const Text('Caută alt prestator'),
+                ),
                 TextButton(
                   onPressed: prefs.saving
                       ? null
@@ -179,6 +196,15 @@ class PreferredProviderSection extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  void _openMarketplace(BuildContext context) {
+    final qs = <String>[
+      'trackedServiceId=${Uri.encodeComponent(service.id)}',
+      if (service.locationId != null && service.locationId!.isNotEmpty)
+        'locationId=${Uri.encodeComponent(service.locationId!)}',
+    ];
+    context.push('/marketplace?${qs.join('&')}');
   }
 
   Future<void> _pickProvider(
