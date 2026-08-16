@@ -16,6 +16,17 @@ int? readInt(Map<String, dynamic> json, List<String> keys) {
   return null;
 }
 
+num? readNum(Map<String, dynamic> json, List<String> keys) {
+  for (final key in keys) {
+    final value = json[key];
+    if (value is num) return value;
+    if (value is String && value.isNotEmpty) {
+      return num.tryParse(value);
+    }
+  }
+  return null;
+}
+
 bool? readBool(Map<String, dynamic> json, List<String> keys) {
   for (final key in keys) {
     final value = json[key];

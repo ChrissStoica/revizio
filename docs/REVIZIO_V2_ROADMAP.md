@@ -5,19 +5,19 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 3 — Notifications / Retention is DONE.** Preferences + idempotent outbox; in-app inbox; email via Edge Functions + Resend (when configured). |
-| **NEXT MILESTONE** | **MILESTONE 4 — Provider Identity** |
+| **CURRENT STATUS** | **MILESTONE 4 — Provider Identity is DONE.** Providers can manage private profile, offerings, coverage, and publish readiness (no marketplace discovery). |
+| **NEXT MILESTONE** | **MILESTONE 5 — Preferred Providers** |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
-| **Do not start** | Marketplace, Preferred Providers, Service Requests, monetization, contracts until their milestone is NEXT. |
+| **Do not start** | Marketplace, Service Requests, monetization, contracts until their milestone is NEXT. |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M4; it is **not** the NEXT product milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M5; it is **not** the NEXT product milestone.
 
 ---
 
 ## CURRENT STATUS (detail)
 
-### What works today (post-M3)
+### What works today (post-M4)
 
 - Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
 - **Beneficiary workspace**: own locations → own tracked services (no Customer) → dues / calendar / complete → next due.
@@ -26,19 +26,20 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 - Company flags `is_provider` / `is_beneficiary` (Settings).
 - First-class `locations` + `tracked_services.location_id` + free-text site detail.
 - **Notifications:** company preferences; idempotent `notification_outbox`; in-app inbox; email enqueue/process Edge Functions (Resend when secrets set).
+- **Provider identity:** `provider_profiles` + offerings + coverage (private RLS); Settings → Profil prestator; `is_published` readiness (not discoverable yet).
 - Auth, RLS own-company, Cloudflare Pages deploy, local SharedPreferences fallback.
 
 ### What does **not** work yet
 
-- Email delivery remains **blocked** until Resend + cron secrets are configured on the live project (outbox stays `failed` with clear error — never faked).
-- No provider public profile, preferred providers, service requests, marketplace.
-- Migrations `#5`–`#7` must be **applied on live Supabase** if not already.
+- Email delivery remains **blocked** until Resend + cron secrets are configured on the live project.
+- No preferred providers, service requests, marketplace discovery.
+- Migrations `#5`–`#8` must be **applied on live Supabase** if not already.
 
 ### NEXT MILESTONE (actionable)
 
-**MILESTONE 4 — Provider Identity**
+**MILESTONE 5 — Preferred Providers**
 
-Goal: provider profile + offered services for later matching (still private/semi-private).
+Goal: beneficiary can pin preferred provider companies per location/service without marketplace spam.
 
 ---
 
@@ -174,10 +175,10 @@ M2 State cleanup       M3 Notifications ✅
         └────────┬─────────┘
                  │
                  ▼
-        M4 Provider Identity  ◄── NEXT
+        M4 Provider Identity ✅
                  │
                  ▼
-        M5 Preferred Providers
+        M5 Preferred Providers  ◄── NEXT
                  │
                  ▼
         M6 Service Requests
@@ -535,7 +536,7 @@ SMS, WhatsApp, marketing blasts, AI messaging.
 
 ### Status
 
-`NEXT`
+`DONE`
 
 ### Product goal
 
@@ -582,8 +583,17 @@ Profile CRUD; cannot publish invalid empty catalog (business rule).
 
 ### Acceptance criteria
 
-- [ ] Provider can save profile + offered services + pricing hints.  
-- [ ] Not discoverable unless explicitly allowed later (M7).
+- [x] Provider can save profile + offered services + pricing hints.  
+- [x] Not discoverable unless explicitly allowed later (M7).
+
+### Delivery notes
+
+- SQL: `supabase/migrations/20260817080000_provider_identity.sql`
+- ADR: reuse company `service_types` via optional `provider_services.service_type_id`; free-text `title` always required; global taxonomy deferred.
+- RLS: **private** own-company only (no public SELECT yet).
+- UI: Settings → Profil prestator (hidden for beneficiary-only / local mode message).
+- Publish gate: provider flag + usable name + ≥1 active offering (app + DB trigger).
+- Tests: `test/provider_identity_test.dart`
 
 ### Explicitly NOT in this milestone
 
@@ -595,7 +605,7 @@ Search, marketplace listing feed, ratings.
 
 ### Status
 
-`PLANNED`
+`NEXT`
 
 ### Product goal
 
@@ -835,8 +845,8 @@ Do **not** treat names as frozen; order is what matters.
 | **5** | **Capabilities + locations** (`20260816060000_...`) | **DONE in repo; apply on live** |
 | **6** | **Beneficiary ownership** (`20260816180000_...`) | **DONE in repo; apply on live** |
 | **7** | **Notifications prefs + outbox** (`20260816200000_...`) | **DONE in repo; apply on live** |
-| 8 | Provider profile + provider_services | NEXT (M4) |
-| 9 | Preferred providers | M5 |
+| **8** | **Provider identity** (`20260817080000_...`) | **DONE in repo; apply on live** |
+| 9 | Preferred providers | NEXT (M5) |
 | 10 | Service requests (+ quotes?) | M6 |
 | 11 | Availability / marketplace indexes | M7 |
 | 12 | Ratings / certifications | M8 |
@@ -884,6 +894,7 @@ Do **not** treat names as frozen; order is what matters.
 | Workspace preference only in SharedPreferences | Not synced across devices | Acceptable for M1; move to profile later if needed |
 | Email delivery needs Resend + cron on live | Outbox `failed` until secrets set | Ops: see `supabase/functions/README.md` |
 | `companies.email` empty → email cannot send | Recipient missing | Users should set firm email in profile/company data |
+| Provider identity is cloud-only in UI | Local mode shows explanation, no SharedPreferences clone | Acceptable; cloud is V2 SoT |
 
 ---
 
@@ -925,6 +936,18 @@ Do **not** treat names as frozen; order is what matters.
 - **Reason:** First users / revenue path today.  
 - **Consequences:** Feature flags / workspace; additive schema.
 
+### ADR-007 — Provider offerings reuse company ServiceType optionally
+
+- **Decision:** `provider_services.service_type_id` nullable FK to company `service_types`; always require free-text `title`.  
+- **Reason:** Reuse existing firm catalog without inventing a global marketplace taxonomy in M4.  
+- **Consequences:** Future global taxonomy (M7+) can add keys without removing this link; Customer CRM stays separate from ProviderProfile.
+
+### ADR-008 — Provider profiles stay private until marketplace
+
+- **Decision:** Own-company RLS only in M4; `is_published` is readiness, not public discoverability.  
+- **Reason:** Avoid weakening RLS before Preferred Providers / Marketplace exist.  
+- **Consequences:** M7 adds published SELECT carefully; M5 preferred links use company IDs.
+
 ---
 
 # 8. Product guardrails
@@ -948,8 +971,9 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5–#7 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary + notifications |
+| Migrations #5–#8 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary, notifications, provider identity |
 | Edge Functions not deployed / secrets missing | In-app works after enqueue SQL; email stays failed honestly |
+| `is_published` does not imply public SELECT | Correct until M7 |
 | `RevisionsRepository` unused by AppState | Safe to ignore; cleanup later |
 | UserRole unused for authorization | Do not confuse with capabilities |
 | Workspace mode local prefs only | Cross-device sync later |
@@ -958,9 +982,9 @@ Before any feature, answer:
 
 # 10. How to continue development
 
-1. Confirm migrations **#5**, **#6**, and **#7** applied on live Supabase.  
-2. Deploy Edge Functions + set secrets (see `supabase/functions/README.md`).  
-3. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M4 Provider Identity**).  
+1. Confirm migrations **#5**–**#8** applied on live Supabase.  
+2. Deploy Edge Functions + set secrets if email notifications are needed.  
+3. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M5 Preferred Providers**).  
 4. Do not skip to Marketplace.  
 5. Optional parallel: small M2 state extractions when files get painful.
 
@@ -968,9 +992,9 @@ Before any feature, answer:
 
 ## CURRENT STATUS
 
-**M3 Notifications DONE.** Preferences + idempotent outbox + in-app inbox; email path ready when Resend/cron configured. Provider + beneficiary workflows preserved.
+**M4 Provider Identity DONE.** Private provider profile + offerings + coverage + publish readiness. Notifications (M3) and beneficiary mode (M1) preserved.
 
 ## NEXT MILESTONE
 
-**MILESTONE 4 — Provider Identity**  
-(Provider profile + offered services; still private until marketplace.)
+**MILESTONE 5 — Preferred Providers**  
+(Beneficiary pins preferred provider companies; no marketplace feed.)
