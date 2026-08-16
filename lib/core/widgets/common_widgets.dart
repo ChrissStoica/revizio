@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../models/inspection_operational_status.dart';
 import '../theme/app_theme.dart';
 import '../utils/revision_status.dart';
 
@@ -7,6 +8,31 @@ class StatusBadge extends StatelessWidget {
   const StatusBadge({super.key, required this.status});
 
   final RevisionStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: status.backgroundColor,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        status.label,
+        style: TextStyle(
+          color: status.color,
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
+
+class OperationalBadge extends StatelessWidget {
+  const OperationalBadge({super.key, required this.status});
+
+  final InspectionOperationalStatus status;
 
   @override
   Widget build(BuildContext context) {

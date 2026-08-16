@@ -1,8 +1,11 @@
 import 'package:intl/intl.dart';
 
 final DateFormat _roDate = DateFormat('dd.MM.yyyy');
+final DateFormat _roDateTime = DateFormat('dd.MM.yyyy HH:mm');
 
 String formatDate(DateTime date) => _roDate.format(date);
+
+String formatDateTime(DateTime date) => _roDateTime.format(date);
 
 String daysRemainingLabel(int days) {
   if (days < 0) {
