@@ -33,7 +33,7 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **12** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **13** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
@@ -49,6 +49,7 @@ Există **12** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou
 | 10 | `20260817180000_service_requests.sql` | `service_requests` bi-company, RLS SELECT parties, transition RPCs, sync completed |
 | 11 | `20260817200000_marketplace_discovery.sql` | `normalize_marketplace_text`, `search_marketplace_providers`, `get_marketplace_provider_detail` |
 | 12 | `20260818080000_provider_trust.sql` | `provider_reviews`, certifications, verification_status, trust RPCs, marketplace aggregates |
+| 13 | `20260818120000_service_contracts.sql` | `service_contracts` bi-company, RLS SELECT parties, create/update/activate/terminate RPCs |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -58,10 +59,10 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 
 ### Siguranță la rulare manuală
 
-- **Proiect nou/gol:** da — cele 12 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–11): rulează **doar migrarea 12**.
-- **Proiect existent** (doar 1–10): rulează **11**, apoi **12**.
-- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9, 10, 12).
+- **Proiect nou/gol:** da — cele 13 migrări, în ordine, sunt sigure.
+- **Proiect existent** (deja cu migrările 1–12): rulează **doar migrarea 13**.
+- **Proiect existent** (doar 1–11): rulează **12**, apoi **13**.
+- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9, 10, 12, 13).
 
 ### Dependențe între migrări
 
@@ -90,6 +91,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → normalize_marketplace_text + search/detail RPCs
 12 provider_trust
     → provider_reviews + certifications + verification_status + aggregates
+13 service_contracts
+    → service_contracts + beneficiary write RPCs + expire sync
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -319,3 +322,19 @@ Marketplace / preferred providers / service requests.
 - `provider_profiles.verification_status`: unverified/pending/verified/rejected — verified doar service_role
 - `provider_certifications`: declarate de prestator (`claimed`); nu = badge verificat
 - Fără delete pe review; fără ranking; cloud-only în UI
+
+---
+
+## Contracte (M9)
+
+- Tabel: `service_contracts`
+  - `beneficiary_company_id`, `provider_company_id`
+  - `location_id`, `beneficiary_service_type_id`, `tracked_service_id` (opționale)
+  - `title`, `reference_code`, `start_date`, `end_date`
+  - `renewal_mode` (`none`/`manual`/`automatic`) + `renewal_months`
+  - status: `draft` | `active` | `expired` | `terminated`
+- Unic draft/active pe scop (beneficiar+prestator+tip+locație+tracked service)
+- RLS: SELECT pentru părți; scriere doar via RPC
+- RPC: `create_service_contract`, `update_service_contract`, `activate_service_contract`, `terminate_service_contract`, `sync_expired_service_contracts`
+- Nu creează ServiceRequest; nu modifică PreferredProvider; nu e DocuSign
+- Cloud-only în UI

@@ -15,6 +15,7 @@ import '../../providers/app_providers.dart';
 import 'widgets/operational_action_dialogs.dart';
 import 'widgets/preferred_provider_section.dart';
 import 'widgets/provider_review_section.dart';
+import 'widgets/service_contract_section.dart';
 import 'widgets/service_request_section.dart';
 
 class TrackedServiceDetailPage extends ConsumerWidget {
@@ -212,6 +213,8 @@ class TrackedServiceDetailPage extends ConsumerWidget {
           ),
           const SizedBox(height: 16),
           PreferredProviderSection(service: service),
+          const SizedBox(height: 16),
+          ServiceContractSection(service: service),
           const SizedBox(height: 16),
           ServiceRequestSection(service: service),
           const SizedBox(height: 16),

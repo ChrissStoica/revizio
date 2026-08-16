@@ -8,6 +8,7 @@ import '../features/auth/forgot_password_page.dart';
 import '../features/auth/login_page.dart';
 import '../features/auth/register_page.dart';
 import '../features/calendar/calendar_page.dart';
+import '../features/contracts/service_contracts_page.dart';
 import '../features/customers/customer_detail_page.dart';
 import '../features/customers/customers_page.dart';
 import '../features/customers/tracked_service_detail_page.dart';
@@ -187,6 +188,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ),
           ),
           GoRoute(
+            path: '/contracts',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: ServiceContractsPage(),
+            ),
+          ),
+          GoRoute(
             path: '/marketplace',
             pageBuilder: (context, state) {
               final q = state.uri.queryParameters;
@@ -280,6 +287,12 @@ List<NavDestination> navDestinationsFor(WorkspaceMode mode) {
         path: '/calendar',
       ),
       NavDestination(
+        label: 'Contracte',
+        icon: Icons.description_outlined,
+        selectedIcon: Icons.description,
+        path: '/contracts',
+      ),
+      NavDestination(
         label: 'Setări',
         icon: Icons.settings_outlined,
         selectedIcon: Icons.settings,
@@ -312,6 +325,12 @@ List<NavDestination> navDestinationsFor(WorkspaceMode mode) {
       icon: Icons.inbox_outlined,
       selectedIcon: Icons.inbox,
       path: '/service-requests',
+    ),
+    NavDestination(
+      label: 'Contracte',
+      icon: Icons.description_outlined,
+      selectedIcon: Icons.description,
+      path: '/contracts',
     ),
     NavDestination(
       label: 'Calendar',
@@ -394,6 +413,7 @@ String pageTitleForLocation(
     return mode == WorkspaceMode.beneficiary ? 'Scadențe' : 'Revizii';
   }
   if (location.startsWith('/calendar')) return 'Calendar';
+  if (location.startsWith('/contracts')) return 'Contracte';
   if (location.startsWith('/marketplace')) return 'Marketplace';
   if (location.startsWith('/service-requests')) return 'Cereri servicii';
   if (location.startsWith('/notifications')) return 'Notificări';

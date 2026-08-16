@@ -5,47 +5,43 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 8 — Trust is DONE.** Beneficiaries can rate providers only after a completed ServiceRequest; marketplace shows real aggregates; verification is admin-only foundation (no self-granted badge). |
-| **NEXT MILESTONE** | **MILESTONE 9 — Contracts** |
+| **CURRENT STATUS** | **MILESTONE 9 — Contracts is DONE.** Beneficiaries can record commercial relationships with providers (period, renewal, linked TrackedService); providers read-only; obligations remain on TrackedService/Inspection. |
+| **NEXT MILESTONE** | **MILESTONE 10 — Monetization** |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
-| **Do not start** | Monetization until its milestone is NEXT. |
+| **Do not start** | Further product milestones beyond monetization until validated. |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M9; it is **not** the NEXT product milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M10; it is **not** the NEXT product milestone.
 
 ---
 
 ## CURRENT STATUS (detail)
 
-### What works today (post-M8)
+### What works today (post-M9)
 
 - Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
-- **Beneficiary workspace**: own locations → own tracked services (no Customer) → dues / calendar / complete → next due.
+- **Beneficiary workspace**: own locations → own tracked services → dues / calendar / complete → next due.
 - Workspace switcher when company is both provider and beneficiary.
 - Operational workflow: `to_contact → contacted → scheduled → completed` → auto next due.
 - Company flags `is_provider` / `is_beneficiary` (Settings).
-- First-class `locations` + `tracked_services.location_id` + free-text site detail.
-- **Notifications:** company preferences; idempotent `notification_outbox`; in-app inbox; email path via Edge Functions when configured.
-- **Provider identity:** private profile + offerings + coverage; publish readiness.
-- **Preferred providers:** beneficiary links a Revizio provider; „Prestatorul meu”.
-- **Service requests:** cross-company coordination; provider inbox **Cereri**.
-- **Marketplace:** explicit discovery of published providers; selection → M6 request.
-- **Trust:** `provider_reviews` after completed request (1:1); aggregates in marketplace; provider settings read-only received reviews; certifications claimed list; `verification_status` foundation (no self-verify).
+- First-class `locations` + `tracked_services.location_id`.
+- **Notifications:** preferences + outbox + inbox; email via Edge Functions when configured.
+- **Provider identity / Preferred / Service requests / Marketplace / Trust** as in prior milestones.
+- **Contracts:** `service_contracts` bi-company relationship metadata; beneficiary create/activate/terminate; provider read; optional link to TrackedService; renewal display without silent legal renewal; no e-sign/docs/invoices.
 - Auth, RLS, Cloudflare Pages, local fallback.
 
 ### What does **not** work yet
 
-- No contracts (M9).
-- No monetization (M10).
-- Migrations `#5`–`#12` must be **applied on live Supabase** if not already.
-- Email notifications still need Resend + cron secrets on live.
-- No Revizio admin console to set `verification_status = verified`.
+- No Revizio monetization / subscriptions (M10).
+- Migrations `#5`–`#13` must be **applied on live Supabase** if not already.
+- Contract expiration outbox alerts deferred (reuse M3 later).
+- No admin console for provider verification.
 
 ### NEXT MILESTONE (actionable)
 
-**MILESTONE 9 — Contracts**
+**MILESTONE 10 — Monetization**
 
-Goal: recurring commercial agreement between beneficiary and provider.
+Goal: charge for Revizio only after product validation.
 
 ---
 
@@ -196,10 +192,10 @@ M2 State cleanup       M3 Notifications ✅
         M8 Trust ✅
                  │
                  ▼
-        M9 Contracts  ◄── NEXT
+        M9 Contracts ✅
                  │
                  ▼
-        M10 Monetization (last)
+        M10 Monetization (last)  ◄── NEXT
 ```
 
 Parallel note: **M3 Notifications** can start once M1 ships a stable due-date owner; it does not require marketplace. **M2** should be done *incrementally during/after M1*, not as a blocking rewrite before M1.
@@ -853,7 +849,7 @@ Fake reviews; rating before work; ranking; admin console; contracts.
 
 ### Status
 
-`NEXT`
+`DONE`
 
 ### Product goal
 
@@ -863,9 +859,29 @@ Recurring commercial agreement: parties, service, location, period, renewal, exp
 
 M5/M6 mature usage.
 
+### Domain / DB
+
+- Migration `#13` `20260818120000_service_contracts.sql`
+- `service_contracts` with two-party FKs; optional `tracked_service_id`, location, beneficiary service type
+- Statuses: `draft` / `active` / `expired` / `terminated`
+- Renewal: `none` / `manual` / `automatic` (+ `renewal_months` for automatic display)
+- Unique draft/active scope; isolation trigger; RPCs for create/update/activate/terminate + soft expire sync
+
+### Ownership
+
+Beneficiary writes; provider SELECT only. Not DocuSign.
+
+### Acceptance criteria
+
+- [x] Contract does not replace TrackedService/Inspection.  
+- [x] Beneficiary create/manage; provider read.  
+- [x] Preferred Provider not silently changed.  
+- [x] No auto ServiceRequest generation.  
+- [x] Local cloud-only safe.
+
 ### Explicitly NOT
 
-Full ERP/billing suite.
+Full ERP/billing suite; e-sign; document storage; invoices; monetization.
 
 ---
 
@@ -873,7 +889,7 @@ Full ERP/billing suite.
 
 ### Status
 
-`LATER` — **last** among these milestones
+`NEXT` — **last** among these milestones
 
 ### Product goal
 
@@ -900,8 +916,8 @@ Do **not** treat names as frozen; order is what matters.
 | 10 | Service requests | **DONE in repo; apply on live** (`20260817180000_...`) |
 | 11 | Marketplace discovery RPCs | **DONE in repo; apply on live** (`20260817200000_...`) |
 | 12 | Provider trust / reviews | **DONE in repo; apply on live** (`20260818080000_...`) |
-| 13 | Contracts | NEXT (M9) |
-| 14 | Billing / entitlements | M10 |
+| 13 | Service contracts | **DONE in repo; apply on live** (`20260818120000_...`) |
+| 14 | Billing / entitlements | NEXT (M10) |
 
 **Rule:** additive migrations; zero destructive drops without a dedicated cleanup milestone and data audit.
 
@@ -952,6 +968,8 @@ Do **not** treat names as frozen; order is what matters.
 | Marketplace matching is title/coverage text | No global taxonomy | Acceptable until shared taxonomy needed |
 | No admin UI for verification_status | Badge stays unused until ops tooling | Acceptable; prevents fake verified |
 | Reviews have no delete | Integrity over moderation | Acceptable for M8 |
+| Contract expiry notifications deferred | Reuse M3 later | Acceptable for M9 |
+| Contracts are cloud-only | Cross-company | Acceptable; no fake local graph |
 
 ---
 
@@ -1107,6 +1125,36 @@ Do **not** treat names as frozen; order is what matters.
 - **Reason:** No admin console yet — do not fake trust badges.  
 - **Consequences:** Providers may request `pending`; Revizio ops must use service_role later.
 
+### ADR-026 — Contract is relationship metadata, not the obligation engine
+
+- **Decision:** `service_contracts` describe who/why/period; `TrackedService` + `ServiceInspection` remain the recurring obligation and execution source of truth.  
+- **Reason:** Avoid a second revision/scheduling system.  
+- **Consequences:** Optional `tracked_service_id` link only; no duplicated recurrence engine.
+
+### ADR-027 — Beneficiary owns contract writes; provider is read-only
+
+- **Decision:** Beneficiary creates/updates/activates/terminates via RPCs; provider SELECT only; no dual-party e-sign.  
+- **Reason:** Record of commercial relationship, not DocuSign.  
+- **Consequences:** Provider confirmation workflows deferred.
+
+### ADR-028 — PreferredProvider not auto-mutated by contracts
+
+- **Decision:** Creating a contract never silently changes Preferred Provider.  
+- **Reason:** Preferred is an explicit commercial preference (M5).  
+- **Consequences:** UI states this explicitly on create.
+
+### ADR-029 — Renewal is display semantics; no silent legal renewal
+
+- **Decision:** `automatic` renewal stores months and may show „Se reînnoiește la …”; Revizio does not invent a new binding contract row automatically.  
+- **Reason:** Avoid fake legal automation.  
+- **Consequences:** Expiry sync can mark `expired`; renewal generation stays manual/future.
+
+### ADR-030 — One draft/active contract per commercial scope
+
+- **Decision:** Unique partial index on beneficiary+provider+service type+location+tracked service for `draft`/`active`.  
+- **Reason:** Prevent accidental duplicate active relationships while allowing history after terminate/expire.  
+- **Consequences:** New contract after terminate/expire is allowed.
+
 ---
 
 # 8. Product guardrails
@@ -1130,12 +1178,13 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5–#12 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary…/marketplace/trust |
+| Migrations #5–#13 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary…/trust/contracts |
 | Edge Functions / Resend may be missing | Email stays failed honestly |
 | `is_published` enables marketplace RPC visibility | Correct for M7; still no broad public SELECT |
 | Provider link search is name/CUI, not marketplace | Correct for M5; marketplace is separate |
 | Service requests use RPC transitions only | Correct for M6 dual-party security |
 | Reviews use RPC create/update only | Correct for M8 |
+| Contracts use RPC writes; provider read-only | Correct for M9 |
 | `RevisionsRepository` unused by AppState | Cleanup later |
 | UserRole unused for authorization | Do not confuse with capabilities |
 
@@ -1143,18 +1192,18 @@ Before any feature, answer:
 
 # 10. How to continue development
 
-1. Confirm migrations **#5**–**#12** applied on live Supabase.  
-2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M9 Contracts**).  
-3. Do not skip to monetization.  
+1. Confirm migrations **#5**–**#13** applied on live Supabase.  
+2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M10 Monetization**).  
+3. Validate product value before charging.  
 4. Optional parallel: small M2 state extractions when files get painful.
 
 ---
 
 ## CURRENT STATUS
 
-**M8 Trust DONE.** Reviews after completed service requests; marketplace aggregates; verification foundation without self-granted badges. No contracts yet.
+**M9 Contracts DONE.** Beneficiaries record provider relationships with period/renewal/TrackedService link; providers read; obligations stay on TrackedService/Inspection. No monetization yet.
 
 ## NEXT MILESTONE
 
-**MILESTONE 9 — Contracts**  
-Recurring commercial agreement between beneficiary and provider.
+**MILESTONE 10 — Monetization**  
+Charge for Revizio only after product validation.
