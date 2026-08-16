@@ -286,6 +286,14 @@ class _MarketplaceHitCard extends StatelessWidget {
                 fontSize: 13,
               ),
             ),
+            const SizedBox(height: 4),
+            Text(
+              hit.trustHint,
+              style: const TextStyle(
+                color: AppColors.textSecondary,
+                fontSize: 13,
+              ),
+            ),
             if (hit.description.isNotEmpty) ...[
               const SizedBox(height: 8),
               Text(

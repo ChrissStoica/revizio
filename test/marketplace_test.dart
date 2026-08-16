@@ -161,14 +161,19 @@ void main() {
         'matched_currency': 'RON',
         'coverage_labels': 'Sibiu, Sibiu',
         'coverage_unspecified': false,
+        'review_count': 0,
+        'average_rating': null,
       });
       expect(hit.companyId, 'prov-1');
       expect(hit.displayName, 'ElectroTest SRL');
       expect(hit.pricingHint, 'De la 150 RON');
+      expect(hit.trustHint, 'Fără evaluări încă');
       final json = hit.toJson();
       expect(json.containsKey('customers'), isFalse);
       expect(json.containsKey('notification_preferences'), isFalse);
       expect(json['matched_pricing_mode'], 'from');
+      expect(json['review_count'], 0);
+      expect(json['average_rating'], isNull);
     });
   });
 

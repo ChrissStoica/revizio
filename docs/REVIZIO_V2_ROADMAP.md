@@ -5,19 +5,19 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 7 — Marketplace is DONE.** Beneficiaries can explicitly search published providers (Caută alt prestator / Găsește prestator) and send an M6 ServiceRequest without replacing Preferred Provider. |
-| **NEXT MILESTONE** | **MILESTONE 8 — Trust** |
+| **CURRENT STATUS** | **MILESTONE 8 — Trust is DONE.** Beneficiaries can rate providers only after a completed ServiceRequest; marketplace shows real aggregates; verification is admin-only foundation (no self-granted badge). |
+| **NEXT MILESTONE** | **MILESTONE 9 — Contracts** |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
-| **Do not start** | Monetization, contracts until their milestone is NEXT. |
+| **Do not start** | Monetization until its milestone is NEXT. |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M8; it is **not** the NEXT product milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M9; it is **not** the NEXT product milestone.
 
 ---
 
 ## CURRENT STATUS (detail)
 
-### What works today (post-M7)
+### What works today (post-M8)
 
 - Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
 - **Beneficiary workspace**: own locations → own tracked services (no Customer) → dues / calendar / complete → next due.
@@ -26,24 +26,26 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 - Company flags `is_provider` / `is_beneficiary` (Settings).
 - First-class `locations` + `tracked_services.location_id` + free-text site detail.
 - **Notifications:** company preferences; idempotent `notification_outbox`; in-app inbox; email path via Edge Functions when configured.
-- **Provider identity:** private profile + offerings + coverage; publish readiness (not discoverable until published).
-- **Preferred providers:** beneficiary links a Revizio provider company to a local service type (+ optional location); controlled name/CUI search; UI „Prestatorul meu”.
-- **Service requests:** cross-company `service_requests`; provider inbox **Cereri**; accept schedules beneficiary inspection.
-- **Marketplace:** explicit discovery of **published** providers via RPC; service matching by offering title (not tenant type IDs); selection creates M6 request without auto-preferred.
+- **Provider identity:** private profile + offerings + coverage; publish readiness.
+- **Preferred providers:** beneficiary links a Revizio provider; „Prestatorul meu”.
+- **Service requests:** cross-company coordination; provider inbox **Cereri**.
+- **Marketplace:** explicit discovery of published providers; selection → M6 request.
+- **Trust:** `provider_reviews` after completed request (1:1); aggregates in marketplace; provider settings read-only received reviews; certifications claimed list; `verification_status` foundation (no self-verify).
 - Auth, RLS, Cloudflare Pages, local fallback.
 
 ### What does **not** work yet
 
-- No ratings / verification / certifications (M8).
-- Migrations `#5`–`#11` must be **applied on live Supabase** if not already.
+- No contracts (M9).
+- No monetization (M10).
+- Migrations `#5`–`#12` must be **applied on live Supabase** if not already.
 - Email notifications still need Resend + cron secrets on live.
-- Service-request events are not pushed into `notification_outbox`.
+- No Revizio admin console to set `verification_status = verified`.
 
 ### NEXT MILESTONE (actionable)
 
-**MILESTONE 8 — Trust**
+**MILESTONE 9 — Contracts**
 
-Goal: ratings/reviews after completed work; verification/certifications.
+Goal: recurring commercial agreement between beneficiary and provider.
 
 ---
 
@@ -191,10 +193,10 @@ M2 State cleanup       M3 Notifications ✅
         M7 Marketplace ✅
                  │
                  ▼
-        M8 Trust  ◄── NEXT
+        M8 Trust ✅
                  │
                  ▼
-        M9 Contracts
+        M9 Contracts  ◄── NEXT
                  │
                  ▼
         M10 Monetization (last)
@@ -806,27 +808,44 @@ Ads ranking; ratings; verification; fake availability; forcing marketplace on ev
 
 ### Status
 
-`NEXT`
+`DONE`
 
 ### Product goal
 
-Ratings/reviews only after completed work; verification/certifications.
+Ratings/reviews only after completed work; verification/certifications foundation.
 
 ### Dependencies
 
-M6 (completion exists).
+M6 (completion exists); M7 for marketplace aggregates.
 
 ### Domain / DB
 
-`ratings`, `reviews`, optional `provider_certifications`.
+- Migration `#12` `20260818080000_provider_trust.sql`
+- `provider_reviews` (1 per completed `service_request`)
+- `provider_certifications` (self-declared `claimed`/`expired`)
+- `provider_profiles.verification_status` (`unverified|pending|verified|rejected`)
+- RPCs: `create_provider_review`, `update_provider_review`, `get_provider_trust_aggregate`, `list_provider_reviews_public`
+- Marketplace search/detail RPCs extended with `review_count` / `average_rating`
 
-### RLS
+### Policies
 
-Create rating only if completed request between parties; public aggregate maybe.
+- Create only when request `completed` and caller is beneficiary; unique per request.
+- Beneficiary may **update** own review; **no delete** (integrity).
+- Provider cannot insert/update/delete reviews.
+- Aggregates computed live (no denormalized cache columns).
+- Verified badge only if `verification_status = verified` (admin/`service_role` only).
+
+### Acceptance criteria
+
+- [x] Rating only after completed ServiceRequest.  
+- [x] One review per request.  
+- [x] Provider cannot alter beneficiary reviews.  
+- [x] Marketplace shows real aggregates or „Fără evaluări încă”.  
+- [x] No self-granted verified badge.
 
 ### Explicitly NOT
 
-Fake reviews; rating before work.
+Fake reviews; rating before work; ranking; admin console; contracts.
 
 ---
 
@@ -834,7 +853,7 @@ Fake reviews; rating before work.
 
 ### Status
 
-`LATER`
+`NEXT`
 
 ### Product goal
 
@@ -880,8 +899,8 @@ Do **not** treat names as frozen; order is what matters.
 | **9** | **Preferred providers** (`20260817120000_...`) | **DONE in repo; apply on live** |
 | 10 | Service requests | **DONE in repo; apply on live** (`20260817180000_...`) |
 | 11 | Marketplace discovery RPCs | **DONE in repo; apply on live** (`20260817200000_...`) |
-| 12 | Ratings / certifications | NEXT (M8) |
-| 13 | Contracts | M9 |
+| 12 | Provider trust / reviews | **DONE in repo; apply on live** (`20260818080000_...`) |
+| 13 | Contracts | NEXT (M9) |
 | 14 | Billing / entitlements | M10 |
 
 **Rule:** additive migrations; zero destructive drops without a dedicated cleanup milestone and data audit.
@@ -931,6 +950,8 @@ Do **not** treat names as frozen; order is what matters.
 | Request events not in notification_outbox | Parties see Cereri / service detail | Optional M3 hook later if needed |
 | Marketplace is cloud-only | Discovery RPC | Acceptable; no fake local catalog |
 | Marketplace matching is title/coverage text | No global taxonomy | Acceptable until shared taxonomy needed |
+| No admin UI for verification_status | Badge stays unused until ops tooling | Acceptable; prevents fake verified |
+| Reviews have no delete | Integrity over moderation | Acceptable for M8 |
 
 ---
 
@@ -1062,6 +1083,30 @@ Do **not** treat names as frozen; order is what matters.
 - **Reason:** North Star already has request → accept → schedule → complete.  
 - **Consequences:** M7 is discovery only; negotiation stays M6.
 
+### ADR-022 — Reviews only after completed ServiceRequest
+
+- **Decision:** `provider_reviews` require a completed `service_requests` row between the same parties; unique `(service_request_id)`.  
+- **Reason:** Reputation must reflect real Revizio work, not public spam.  
+- **Consequences:** PreferredProvider alone cannot unlock a review.
+
+### ADR-023 — Beneficiary update, no delete; provider read-only
+
+- **Decision:** Beneficiary may create/update via RPC; no delete; provider cannot mutate.  
+- **Reason:** Keep history stable without a moderation system.  
+- **Consequences:** Corrections go through update; disputes deferred.
+
+### ADR-024 — Live aggregates, no fake ratings
+
+- **Decision:** `get_provider_trust_aggregate` computes count + avg; zero reviews → null average / „Fără evaluări încă”.  
+- **Reason:** Avoid denormalized drift and fabricated 5.0 scores.  
+- **Consequences:** Marketplace cards show trust only when data exists.
+
+### ADR-025 — Verification is admin-only; certifications are claimed
+
+- **Decision:** `verification_status` cannot be set to `verified`/`rejected` by the provider; certifications are self-declared (`claimed`). Badge shown only when verified.  
+- **Reason:** No admin console yet — do not fake trust badges.  
+- **Consequences:** Providers may request `pending`; Revizio ops must use service_role later.
+
 ---
 
 # 8. Product guardrails
@@ -1085,11 +1130,12 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5–#11 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary/notifications/provider/preferred/requests/marketplace |
+| Migrations #5–#12 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary…/marketplace/trust |
 | Edge Functions / Resend may be missing | Email stays failed honestly |
 | `is_published` enables marketplace RPC visibility | Correct for M7; still no broad public SELECT |
 | Provider link search is name/CUI, not marketplace | Correct for M5; marketplace is separate |
 | Service requests use RPC transitions only | Correct for M6 dual-party security |
+| Reviews use RPC create/update only | Correct for M8 |
 | `RevisionsRepository` unused by AppState | Cleanup later |
 | UserRole unused for authorization | Do not confuse with capabilities |
 
@@ -1097,18 +1143,18 @@ Before any feature, answer:
 
 # 10. How to continue development
 
-1. Confirm migrations **#5**–**#11** applied on live Supabase.  
-2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M8 Trust**).  
-3. Do not skip to monetization/contracts.  
+1. Confirm migrations **#5**–**#12** applied on live Supabase.  
+2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M9 Contracts**).  
+3. Do not skip to monetization.  
 4. Optional parallel: small M2 state extractions when files get painful.
 
 ---
 
 ## CURRENT STATUS
 
-**M7 Marketplace DONE.** Beneficiaries can explicitly discover published providers and send M6 requests without replacing Preferred Provider. No ratings/verification yet.
+**M8 Trust DONE.** Reviews after completed service requests; marketplace aggregates; verification foundation without self-granted badges. No contracts yet.
 
 ## NEXT MILESTONE
 
-**MILESTONE 8 — Trust**  
-Ratings/reviews after completed work; verification/certifications.
+**MILESTONE 9 — Contracts**  
+Recurring commercial agreement between beneficiary and provider.

@@ -1,6 +1,8 @@
 import '../core/marketplace/marketplace_text.dart';
 import '../core/provider_identity/provider_publish_readiness.dart';
+import '../core/trust/provider_trust.dart';
 import 'json_readers.dart';
+import 'provider_review.dart';
 
 /// One published provider hit from `search_marketplace_providers`.
 class MarketplaceSearchHit {
@@ -18,6 +20,8 @@ class MarketplaceSearchHit {
     this.matchedCurrency = 'RON',
     this.coverageLabels = '',
     this.coverageUnspecified = false,
+    this.reviewCount = 0,
+    this.averageRating,
   });
 
   final String companyId;
@@ -33,6 +37,8 @@ class MarketplaceSearchHit {
   final String matchedCurrency;
   final String coverageLabels;
   final bool coverageUnspecified;
+  final int reviewCount;
+  final double? averageRating;
 
   String get pricingHint {
     switch (matchedPricingMode) {
@@ -55,11 +61,17 @@ class MarketplaceSearchHit {
     return '';
   }
 
+  String get trustHint => trustSummaryLabel(
+        reviewCount: reviewCount,
+        averageRating: averageRating,
+      );
+
   factory MarketplaceSearchHit.fromJson(Map<String, dynamic> json) {
     final amount = readNum(json, const [
       'matchedPriceAmount',
       'matched_price_amount',
     ]);
+    final avg = readNum(json, const ['averageRating', 'average_rating']);
     return MarketplaceSearchHit(
       companyId: requireString(json, const ['companyId', 'company_id']),
       displayName: readString(json, const ['displayName', 'display_name']) ?? '',
@@ -98,6 +110,8 @@ class MarketplaceSearchHit {
             const ['coverageUnspecified', 'coverage_unspecified'],
           ) ??
           false,
+      reviewCount: readInt(json, const ['reviewCount', 'review_count']) ?? 0,
+      averageRating: avg?.toDouble(),
     );
   }
 
@@ -115,6 +129,8 @@ class MarketplaceSearchHit {
         'matched_currency': matchedCurrency,
         'coverage_labels': coverageLabels,
         'coverage_unspecified': coverageUnspecified,
+        'review_count': reviewCount,
+        'average_rating': averageRating,
       };
 }
 
@@ -190,6 +206,9 @@ class MarketplaceProviderDetail {
     this.coverageSummary = '',
     this.companyCity = '',
     this.isPublished = true,
+    this.verificationStatus = ProviderVerificationStatus.unverified,
+    this.reviewCount = 0,
+    this.averageRating,
     this.offerings = const [],
     this.coverage = const [],
   });
@@ -203,12 +222,21 @@ class MarketplaceProviderDetail {
   final String coverageSummary;
   final String companyCity;
   final bool isPublished;
+  final ProviderVerificationStatus verificationStatus;
+  final int reviewCount;
+  final double? averageRating;
   final List<MarketplaceOfferingSummary> offerings;
   final List<MarketplaceCoverageRow> coverage;
+
+  String get trustHint => trustSummaryLabel(
+        reviewCount: reviewCount,
+        averageRating: averageRating,
+      );
 
   factory MarketplaceProviderDetail.fromJson(Map<String, dynamic> json) {
     final offeringsRaw = json['offerings'];
     final coverageRaw = json['coverage'];
+    final avg = readNum(json, const ['averageRating', 'average_rating']);
     return MarketplaceProviderDetail(
       companyId: requireString(json, const ['companyId', 'company_id']),
       displayName: readString(json, const ['displayName', 'display_name']) ?? '',
@@ -221,6 +249,11 @@ class MarketplaceProviderDetail {
       companyCity: readString(json, const ['companyCity', 'company_city']) ?? '',
       isPublished:
           readBool(json, const ['isPublished', 'is_published']) ?? true,
+      verificationStatus: ProviderVerificationStatus.fromDb(
+        readString(json, const ['verificationStatus', 'verification_status']),
+      ),
+      reviewCount: readInt(json, const ['reviewCount', 'review_count']) ?? 0,
+      averageRating: avg?.toDouble(),
       offerings: offeringsRaw is List
           ? offeringsRaw
               .map(

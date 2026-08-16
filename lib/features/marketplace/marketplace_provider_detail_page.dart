@@ -6,12 +6,14 @@ import '../../core/provider_identity/provider_publish_readiness.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/marketplace_provider.dart';
+import '../../models/provider_review.dart';
 import '../../models/tracked_service.dart';
 import '../../models/tracked_service_overview.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/auth_providers.dart';
 import '../../providers/marketplace_providers.dart';
+import '../../providers/provider_trust_providers.dart';
 import '../../providers/service_requests_providers.dart';
 import '../../providers/workspace_providers.dart';
 
@@ -78,6 +80,18 @@ class MarketplaceProviderDetailPage extends ConsumerWidget {
               detail.displayName,
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700),
             ),
+            if (detail.verificationStatus.showsVerifiedBadge) ...[
+              const SizedBox(height: 4),
+              const Text(
+                'Prestator verificat Revizio',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+            const SizedBox(height: 4),
+            Text(
+              detail.trustHint,
+              style: const TextStyle(color: AppColors.textSecondary),
+            ),
             if (detail.companyCity.isNotEmpty) ...[
               const SizedBox(height: 4),
               Text(
@@ -98,6 +112,8 @@ class MarketplaceProviderDetailPage extends ConsumerWidget {
             ],
             const SizedBox(height: 8),
             _contactLine(detail),
+            const SizedBox(height: 16),
+            _PublicReviewsBlock(providerCompanyId: detail.companyId),
             const SizedBox(height: 16),
             const Text(
               'Servicii oferite',
@@ -375,6 +391,60 @@ class _MarketplaceSolicitDialogState extends State<_MarketplaceSolicitDialog> {
           child: const Text('Trimite'),
         ),
       ],
+    );
+  }
+}
+
+class _PublicReviewsBlock extends ConsumerWidget {
+  const _PublicReviewsBlock({required this.providerCompanyId});
+
+  final String providerCompanyId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(providerPublicReviewsProvider(providerCompanyId));
+    return async.when(
+      loading: () => const SizedBox.shrink(),
+      error: (_, _) => const SizedBox.shrink(),
+      data: (reviews) {
+        if (reviews.isEmpty) {
+          return const Text(
+            'Fără evaluări încă',
+            style: TextStyle(color: AppColors.textSecondary),
+          );
+        }
+        final dateFmt = DateFormat('dd.MM.yyyy');
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Evaluări',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            ...reviews.take(5).map(
+                  (ProviderPublicReview r) => Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${r.overallRating}/5'
+                          '${r.createdAt != null ? ' · ${dateFmt.format(r.createdAt!.toLocal())}' : ''}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        if (r.commentText.isNotEmpty)
+                          Text(
+                            r.commentText,
+                            style: const TextStyle(fontSize: 13),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+          ],
+        );
+      },
     );
   }
 }

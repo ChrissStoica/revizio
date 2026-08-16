@@ -1,4 +1,5 @@
 import 'json_readers.dart';
+import 'provider_review.dart';
 
 class ProviderProfile {
   const ProviderProfile({
@@ -11,6 +12,7 @@ class ProviderProfile {
     this.website = '',
     this.coverageSummary = '',
     this.isPublished = false,
+    this.verificationStatus = ProviderVerificationStatus.unverified,
     this.createdAt,
     this.updatedAt,
   });
@@ -24,6 +26,7 @@ class ProviderProfile {
   final String website;
   final String coverageSummary;
   final bool isPublished;
+  final ProviderVerificationStatus verificationStatus;
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
@@ -46,6 +49,9 @@ class ProviderProfile {
           readString(json, const ['coverageSummary', 'coverage_summary']) ?? '',
       isPublished:
           readBool(json, const ['isPublished', 'is_published']) ?? false,
+      verificationStatus: ProviderVerificationStatus.fromDb(
+        readString(json, const ['verificationStatus', 'verification_status']),
+      ),
       createdAt: readDateTime(json, const ['createdAt', 'created_at']),
       updatedAt: readDateTime(json, const ['updatedAt', 'updated_at']),
     );
@@ -62,6 +68,7 @@ class ProviderProfile {
       'website': website,
       'coverage_summary': coverageSummary,
       'is_published': isPublished,
+      // verification_status is admin-controlled; never send verified from client
     };
   }
 
@@ -77,6 +84,7 @@ class ProviderProfile {
     String? website,
     String? coverageSummary,
     bool? isPublished,
+    ProviderVerificationStatus? verificationStatus,
     DateTime? createdAt,
     DateTime? updatedAt,
   }) {
@@ -90,6 +98,7 @@ class ProviderProfile {
       website: website ?? this.website,
       coverageSummary: coverageSummary ?? this.coverageSummary,
       isPublished: isPublished ?? this.isPublished,
+      verificationStatus: verificationStatus ?? this.verificationStatus,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
     );

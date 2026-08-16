@@ -12,6 +12,7 @@ import 'widgets/company_capabilities_settings_section.dart';
 import 'widgets/locations_settings_section.dart';
 import 'widgets/notifications_settings_section.dart';
 import 'widgets/provider_identity_settings_section.dart';
+import 'widgets/provider_trust_settings_section.dart';
 import 'widgets/service_types_settings_section.dart';
 
 class SettingsPage extends ConsumerWidget {
@@ -109,6 +110,8 @@ class SettingsPage extends ConsumerWidget {
           const CompanyCapabilitiesSettingsSection(),
           const SizedBox(height: 16),
           const ProviderIdentitySettingsSection(),
+          const SizedBox(height: 16),
+          const ProviderTrustSettingsSection(),
           const SizedBox(height: 16),
           const LocationsSettingsSection(),
           const SizedBox(height: 16),
