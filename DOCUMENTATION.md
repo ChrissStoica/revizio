@@ -204,6 +204,13 @@ text. Prestatorul nu poate modifica evaluările.
 Relație comercială beneficiar↔prestator (perioadă, reînnoire, locație/tip/serviciu).
 Nu înlocuiește TrackedService/Inspection. Beneficiarul scrie; prestatorul citește.
 
+### Plan & facturare (M10)
+
+- `BillingPlan` + `CompanySubscription` + `CompanyEntitlements`
+- Firmă → abonament → plan → entitlements/limits; provider de plată separat (`manual` până la checkout live)
+- Gate-uri: marketplace, contracte; limite locații/servicii (server + UI)
+- Companii existente: plan `legacy` (grandfather); firme noi: `free`
+
 ### Tip serviciu (`ServiceType`)
 
 | Câmp | Descriere |
@@ -274,7 +281,7 @@ Ecrane: Login, Register, Forgot password.
 | `/marketplace/providers/:companyId` | Detaliu public prestator + Solicită serviciul (M6) |
 | `/service-requests` | Cereri servicii (inbox prestator) |
 | `/notifications` | Inbox alerte scadență (in-app) |
-| `/settings` | Tipuri, capabilities, **profil prestator**, locații CRUD, notificări, logout |
+| `/settings` | Tipuri, capabilities, **Plan & facturare**, profil prestator, locații, notificări, logout |
 
 ---
 
@@ -321,6 +328,7 @@ Pe proiect **nou**, aplică migrările **în ordine** (SQL Editor sau `psql`):
 11. `20260817200000_marketplace_discovery.sql` — marketplace search/detail RPCs
 12. `20260818080000_provider_trust.sql` — provider_reviews + trust aggregates + verification foundation
 13. `20260818120000_service_contracts.sql` — service_contracts bi-company + RPCs
+14. `20260818180000_monetization_foundation.sql` — billing_plans + company_subscriptions + entitlements
 
 Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
 
@@ -349,8 +357,8 @@ Vezi [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md).
 
 ## 12. Ce nu este implementat încă
 
-- Monetizare Revizio / abonamente (M10)
-- Contracte cu semnătură electronică / PDF / facturare
+- Checkout live / Stripe (sau alt provider) — fundația M10 există; plățile automate nu
+- Contracte cu semnătură electronică / PDF / facturare fiscală
 - Quotes / chat / plăți externe
 - SMS / WhatsApp / push complex
 - Documente / Storage

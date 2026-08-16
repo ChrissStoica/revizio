@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/widgets/common_widgets.dart';
 import '../../../models/location.dart';
+import '../../../providers/billing_providers.dart';
 import '../../../providers/locations_providers.dart';
 import 'location_form_dialog.dart';
 
@@ -125,6 +126,11 @@ class LocationsSettingsSection extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(locationsProvider);
+    final ents = ref.watch(companyEntitlementsProvider);
+    final atLocationLimit = !ents.withinLimit(
+      used: state.items.length,
+      limit: ents.maxLocations,
+    );
 
     return SectionCard(
       child: Column(
@@ -139,17 +145,23 @@ class LocationsSettingsSection extends ConsumerWidget {
                 ),
               ),
               FilledButton.icon(
-                onPressed: state.saving ? null : () => _add(context, ref),
+                onPressed: (state.saving || atLocationLimit)
+                    ? null
+                    : () => _add(context, ref),
                 icon: const Icon(Icons.add),
                 label: const Text('Adaugă'),
               ),
             ],
           ),
           const SizedBox(height: 8),
-          const Text(
-            'Punctele de lucru ale firmei (ex. Sibiu, Brașov). '
-            'Detaliul pe client rămâne pe fiecare serviciu.',
-            style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
+          Text(
+            atLocationLimit
+                ? 'Ai atins limita de locații a planului '
+                    '(${ents.formatLimit(ents.maxLocations)}). '
+                    'Upgrade din Plan & facturare.'
+                : 'Punctele de lucru ale firmei (ex. Sibiu, Brașov). '
+                    'Detaliul pe client rămâne pe fiecare serviciu.',
+            style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
           ),
           if (state.loading)
             const Padding(

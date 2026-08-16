@@ -33,7 +33,7 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **13** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **14** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
@@ -50,6 +50,7 @@ Există **13** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou
 | 11 | `20260817200000_marketplace_discovery.sql` | `normalize_marketplace_text`, `search_marketplace_providers`, `get_marketplace_provider_detail` |
 | 12 | `20260818080000_provider_trust.sql` | `provider_reviews`, certifications, verification_status, trust RPCs, marketplace aggregates |
 | 13 | `20260818120000_service_contracts.sql` | `service_contracts` bi-company, RLS SELECT parties, create/update/activate/terminate RPCs |
+| 14 | `20260818180000_monetization_foundation.sql` | `billing_plans`, `company_subscriptions`, entitlements helpers, usage limits, gates pe marketplace/contracts, `admin_set_company_plan` |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -59,10 +60,10 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 
 ### Siguranță la rulare manuală
 
-- **Proiect nou/gol:** da — cele 13 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–12): rulează **doar migrarea 13**.
-- **Proiect existent** (doar 1–11): rulează **12**, apoi **13**.
-- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9, 10, 12, 13).
+- **Proiect nou/gol:** da — cele 14 migrări, în ordine, sunt sigure.
+- **Proiect existent** (deja cu migrările 1–13): rulează **doar migrarea 14**.
+- **Proiect existent** (doar 1–12): rulează **13**, apoi **14**.
+- **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5, 7, 8, 9, 10, 12, 13, 14).
 
 ### Dependențe între migrări
 
@@ -93,6 +94,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → provider_reviews + certifications + verification_status + aggregates
 13 service_contracts
     → service_contracts + beneficiary write RPCs + expire sync
+14 monetization_foundation
+    → billing_plans + company_subscriptions + entitlement gates + usage triggers
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -160,7 +163,7 @@ tracked_service / service_type.
 ## Pași manuali Dashboard (după SQL)
 
 1. Copiază `SUPABASE_URL` + `SUPABASE_ANON_KEY` (anon, **nu** service_role)
-2. Rulează cele **9** migrations, în ordine (sau doar #9 dacă 1–8 există)
+2. Rulează cele **14** migrations, în ordine (sau doar #14 dacă 1–13 există)
 3. Authentication → Providers → **Email**
    - Enable email provider: ON
    - Allow new users to sign up: ON
@@ -338,3 +341,17 @@ Marketplace / preferred providers / service requests.
 - RPC: `create_service_contract`, `update_service_contract`, `activate_service_contract`, `terminate_service_contract`, `sync_expired_service_contracts`
 - Nu creează ServiceRequest; nu modifică PreferredProvider; nu e DocuSign
 - Cloud-only în UI
+
+---
+
+## Monetizare (M10)
+
+- Tabele: `billing_plans`, `company_subscriptions` (1:1 pe `company_id`)
+- Planuri seed: `legacy` (privat, grandfather), `free`, `starter`, `pro`, `business`
+- Entitlements JSON: `can_use_marketplace`, `can_use_contracts`, `can_use_provider_profile`, `max_locations`, `max_tracked_services`, `max_users` (`-1` = nelimitat)
+- RLS: SELECT pe planuri (authenticated); SELECT subscription doar firma proprie; **fără** INSERT/UPDATE/DELETE client
+- RPC: `ensure_my_company_subscription`, `get_my_usage_counts`, `get_company_entitlements`, `company_has_entitlement`, `company_entitlement_limit`
+- Trusted write: `admin_set_company_plan` — **doar service_role** (nu e granted la `authenticated`)
+- Gate-uri server: `search_marketplace_providers`, `create_service_contract`; trigger pe insert `locations` / `tracked_services`
+- Provider facturare: `manual` (activ) + câmpuri placeholder Stripe/LemonSqueezy/Paddle — **fără checkout live**
+- UI: Setări → Plan & facturare; CTA „Contactează-ne / Upgrade disponibil în curând”

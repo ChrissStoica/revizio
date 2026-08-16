@@ -10,6 +10,7 @@ import '../../models/tracked_service.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/auth_providers.dart';
+import '../../providers/billing_providers.dart';
 import '../../providers/locations_providers.dart';
 import '../../providers/preferred_providers_providers.dart';
 import '../../providers/service_contracts_providers.dart';
@@ -26,6 +27,7 @@ class ServiceContractsPage extends ConsumerWidget {
     final company = ref.watch(currentCompanyProvider).value;
     final mode = ref.watch(workspaceModeProvider);
     final state = ref.watch(serviceContractsProvider);
+    final canContracts = ref.watch(companyEntitlementsProvider).canUseContracts;
     final dateFmt = DateFormat('dd.MM.yyyy');
     final isBeneficiary = mode == WorkspaceMode.beneficiary &&
         (company?.isBeneficiary ?? false);
@@ -92,10 +94,20 @@ class ServiceContractsPage extends ConsumerWidget {
             ),
             if (isBeneficiary) ...[
               const SizedBox(height: 12),
+              if (!canContracts)
+                const Padding(
+                  padding: EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Planul curent nu include contracte. '
+                    'Poți vizualiza istoricul; crearea necesită upgrade '
+                    '(Setări → Plan & facturare).',
+                    style: TextStyle(color: AppColors.textSecondary),
+                  ),
+                ),
               Align(
                 alignment: Alignment.centerLeft,
                 child: FilledButton.icon(
-                  onPressed: state.saving
+                  onPressed: (!canContracts || state.saving)
                       ? null
                       : () => _create(context, ref),
                   icon: const Icon(Icons.add),

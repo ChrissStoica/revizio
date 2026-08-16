@@ -5,19 +5,19 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 
 | | |
 |---|---|
-| **CURRENT STATUS** | **MILESTONE 9 — Contracts is DONE.** Beneficiaries can record commercial relationships with providers (period, renewal, linked TrackedService); providers read-only; obligations remain on TrackedService/Inspection. |
-| **NEXT MILESTONE** | **MILESTONE 10 — Monetization** |
+| **CURRENT STATUS** | **MILESTONE 10 — Monetization is DONE.** Plans, company subscriptions, entitlements, manual billing provider, Settings billing UI, proof gates (marketplace/contracts + location/service limits). **No live checkout.** |
+| **NEXT** | **POST-V2 / VALIDATION** — deploy/sync production, test with real users, gather feedback, validate monetization. **Do not invent M11.** |
 | **Branch reference** | `cursor/operational-workflow-3472` |
 | **Live web** | https://revizio-72h.pages.dev |
-| **Do not start** | Further product milestones beyond monetization until validated. |
+| **Do not start** | New product feature milestones until validation. |
 
-> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M10; it is **not** the NEXT product milestone.
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs during validation; it is **not** a product NEXT milestone.
 
 ---
 
 ## CURRENT STATUS (detail)
 
-### What works today (post-M9)
+### What works today (post-M10)
 
 - Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
 - **Beneficiary workspace**: own locations → own tracked services → dues / calendar / complete → next due.
@@ -25,23 +25,25 @@ When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROAD
 - Operational workflow: `to_contact → contacted → scheduled → completed` → auto next due.
 - Company flags `is_provider` / `is_beneficiary` (Settings).
 - First-class `locations` + `tracked_services.location_id`.
-- **Notifications:** preferences + outbox + inbox; email via Edge Functions when configured.
-- **Provider identity / Preferred / Service requests / Marketplace / Trust** as in prior milestones.
-- **Contracts:** `service_contracts` bi-company relationship metadata; beneficiary create/activate/terminate; provider read; optional link to TrackedService; renewal display without silent legal renewal; no e-sign/docs/invoices.
-- Auth, RLS, Cloudflare Pages, local fallback.
+- **Notifications / Provider identity / Preferred / Requests / Marketplace / Trust / Contracts** as in M3–M9.
+- **Monetization foundation (M10):** DB-backed `billing_plans` + `company_subscriptions`; `CompanyEntitlements`; Settings → Plan & facturare; manual/admin plan assignment; proof gates on marketplace + contracts; server triggers for location/tracked-service limits.
+- Auth, RLS, Cloudflare Pages, local fallback (demo entitlements without cloud subscription rows).
 
-### What does **not** work yet
+### What does **not** work yet / deferred
 
-- No Revizio monetization / subscriptions (M10).
-- Migrations `#5`–`#13` must be **applied on live Supabase** if not already.
-- Contract expiration outbox alerts deferred (reuse M3 later).
-- No admin console for provider verification.
+- Live payment checkout (Stripe/LemonSqueezy/etc.) — provider not selected.
+- Invoices / VAT / commissions / lead fees / sponsored ranking.
+- Migrations `#5`–`#14` must be **applied on live Supabase** if not already.
+- Contract expiration outbox alerts deferred.
+- No admin console UI (plan changes via `admin_set_company_plan` service_role).
 
-### NEXT MILESTONE (actionable)
+### NEXT (actionable) — POST-V2 VALIDATION
 
-**MILESTONE 10 — Monetization**
-
-Goal: charge for Revizio only after product validation.
+1. Apply pending migrations on live.
+2. Test M0–M10 flows with real providers/beneficiaries.
+3. Gather feedback; fix bugs.
+4. Validate whether/how to charge (then pick a billing provider).
+5. Optional: incremental M2 state cleanup when files hurt.
 
 ---
 
@@ -195,7 +197,7 @@ M2 State cleanup       M3 Notifications ✅
         M9 Contracts ✅
                  │
                  ▼
-        M10 Monetization (last)  ◄── NEXT
+        M10 Monetization ✅  ← V2 complete; next = validation
 ```
 
 Parallel note: **M3 Notifications** can start once M1 ships a stable due-date owner; it does not require marketplace. **M2** should be done *incrementally during/after M1*, not as a blocking rewrite before M1.
@@ -889,15 +891,70 @@ Full ERP/billing suite; e-sign; document storage; invoices; monetization.
 
 ### Status
 
-`NEXT` — **last** among these milestones
+`DONE` — last planned V2 product milestone
 
 ### Product goal
 
-Charge for Revizio only after product validation (users getting value from dues + scheduling).
+Charge for Revizio only after product validation (users getting value from dues + scheduling). M10 ships the **foundation** so we can test monetization later without coupling to one payment provider or price model.
+
+### What is monetized in V1 of billing (architecture, not final price)
+
+**Entitlement / subscription foundation**, not a permanent commercial model. App checks `CompanyEntitlements`, not Stripe fields. Proof gates:
+
+- Marketplace (`can_use_marketplace`)
+- Contracts (`can_use_contracts`)
+- Soft limits: locations + tracked services (server triggers; UI hint on locations)
+
+Core tracking / CRM / preferred / requests remain usable on Free; existing companies are **grandfathered** on non-public `legacy` (full access).
+
+### Delivered
+
+- [x] DB: `billing_plans`, `company_subscriptions` (1:1 company)
+- [x] Seed plans: `legacy` (private), `free`, `starter`, `pro`, `business`
+- [x] Entitlement helpers + `ensure_my_company_subscription` (free for new)
+- [x] `admin_set_company_plan` service_role only (manual activation)
+- [x] Billing provider enum includes `manual` (+ stripe/lemonsqueezy/paddle/other placeholders)
+- [x] RLS: companies read own subscription + plans; no client writes
+- [x] Server gates on marketplace search + contract create; insert limits on locations/tracked_services
+- [x] Dart: models, `BillingRepository`, Riverpod (`billingProvider`, `companyEntitlementsProvider`)
+- [x] Settings → Plan & facturare (usage, plans, non-fake upgrade CTA)
+- [x] Local mode: `CompanyEntitlements.localDemo` (no crash)
+- [x] Tests: serialization, entitlements, free/legacy/expired, provider abstraction
+- [x] ADRs 031–035
 
 ### Explicitly NOT
 
-Build subscriptions before M1–M6 learning.
+Live checkout; invoices/VAT; commissions; lead fees; sponsored ranking; accounting; fake successful payments; M11.
+
+### Manual activation
+
+```sql
+-- As service_role (SQL editor / trusted ops), never from anon Flutter:
+select public.admin_set_company_plan(
+  '<company_uuid>'::uuid,
+  'pro',           -- plan code
+  'active',        -- status
+  'manual upgrade after sales call'
+);
+```
+
+### Future webhook boundary (documented only)
+
+`Payment Provider Webhook` → verify signature → map external subscription IDs → update `company_subscriptions` → entitlements refresh. **Not implemented in M10.**
+
+---
+
+# POST-V2 / VALIDATION NEXT
+
+V2 feature roadmap (M0–M10, minus incremental M2) is **complete**.
+
+**Do not invent M11.** Next product step:
+
+1. Deploy / sync production (migrations #5–#14).
+2. Test with real providers and beneficiaries.
+3. Fix bugs; gather feedback.
+4. Validate monetization hypothesis; then choose a live billing provider if charging makes sense.
+5. Optional parallel: small M2 state extraction PRs.
 
 ---
 
@@ -917,7 +974,7 @@ Do **not** treat names as frozen; order is what matters.
 | 11 | Marketplace discovery RPCs | **DONE in repo; apply on live** (`20260817200000_...`) |
 | 12 | Provider trust / reviews | **DONE in repo; apply on live** (`20260818080000_...`) |
 | 13 | Service contracts | **DONE in repo; apply on live** (`20260818120000_...`) |
-| 14 | Billing / entitlements | NEXT (M10) |
+| 14 | Billing / entitlements | **DONE in repo; apply on live** (`20260818180000_...`) |
 
 **Rule:** additive migrations; zero destructive drops without a dedicated cleanup milestone and data audit.
 
@@ -970,6 +1027,10 @@ Do **not** treat names as frozen; order is what matters.
 | Reviews have no delete | Integrity over moderation | Acceptable for M8 |
 | Contract expiry notifications deferred | Reuse M3 later | Acceptable for M9 |
 | Contracts are cloud-only | Cross-company | Acceptable; no fake local graph |
+| Live checkout not chosen | Manual upgrades only | Acceptable until monetization validated |
+| `legacy` plan is grandfather | New companies get `free` | Document when ending grandfather |
+| Fail-open entitlements if M10 migration missing | Temporary full access on client load error | Remove once #14 applied everywhere |
+| max_users not enforced server-side | Soft display only | Enforce when invites ship |
 
 ---
 
@@ -1155,6 +1216,36 @@ Do **not** treat names as frozen; order is what matters.
 - **Reason:** Prevent accidental duplicate active relationships while allowing history after terminate/expire.  
 - **Consequences:** New contract after terminate/expire is allowed.
 
+### ADR-031 — Product entitlement separate from payment provider
+
+- **Decision:** App gates on `CompanyEntitlements` / plan JSON keys; never scatter `if (plan == 'pro')` or Stripe IDs in UI.  
+- **Reason:** Commercial model not validated; providers may change.  
+- **Consequences:** `billing_provider` + external IDs are nullable metadata beside the subscription.
+
+### ADR-032 — Database-backed plans; manual billing until live provider
+
+- **Decision:** Seed `billing_plans` rows; `billing_provider = manual` is valid; no live checkout in M10.  
+- **Reason:** Change limits without app deploy; test product before payment automation.  
+- **Consequences:** Upgrade CTA is contact/manual; `admin_set_company_plan` is service_role only.
+
+### ADR-033 — Existing companies grandfathered on `legacy`
+
+- **Decision:** Migration backfills all existing companies to non-public `legacy` (full entitlements, active, manual). New companies without a row get `free` via `ensure_my_company_subscription`.  
+- **Reason:** Do not lock out production users after M10.  
+- **Consequences:** Ending grandfather is an explicit ops decision later.
+
+### ADR-034 — Server-side gates for proof features/limits
+
+- **Decision:** Marketplace search + contract create check entitlements in RPC; location/tracked_service inserts enforced by trigger.  
+- **Reason:** Client-only paywalls are bypassable.  
+- **Consequences:** UI mirrors gates for UX; security is DB.
+
+### ADR-035 — Fail-open client until billing migration present
+
+- **Decision:** If billing load fails (tables missing), client temporarily treats entitlements as full access; local mode uses restricted demo entitlements.  
+- **Reason:** Live may lag migrations #5–#14; core product must not brick.  
+- **Consequences:** Remove fail-open once production is confirmed on #14.
+
 ---
 
 # 8. Product guardrails
@@ -1178,13 +1269,14 @@ Before any feature, answer:
 
 | Finding | Implication |
 |---|---|
-| Migrations #5–#13 in repo; may be **unapplied** on live Supabase | Apply before cloud beneficiary…/trust/contracts |
+| Migrations #5–#14 in repo; may be **unapplied** on live Supabase | Apply before cloud billing/gates |
 | Edge Functions / Resend may be missing | Email stays failed honestly |
 | `is_published` enables marketplace RPC visibility | Correct for M7; still no broad public SELECT |
 | Provider link search is name/CUI, not marketplace | Correct for M5; marketplace is separate |
 | Service requests use RPC transitions only | Correct for M6 dual-party security |
 | Reviews use RPC create/update only | Correct for M8 |
 | Contracts use RPC writes; provider read-only | Correct for M9 |
+| Subscription writes are service_role / admin RPC only | Correct for M10; clients cannot self-upgrade |
 | `RevisionsRepository` unused by AppState | Cleanup later |
 | UserRole unused for authorization | Do not confuse with capabilities |
 
@@ -1192,18 +1284,17 @@ Before any feature, answer:
 
 # 10. How to continue development
 
-1. Confirm migrations **#5**–**#13** applied on live Supabase.  
-2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M10 Monetization**).  
-3. Validate product value before charging.  
-4. Optional parallel: small M2 state extractions when files get painful.
+1. Confirm migrations **#5**–**#14** applied on live Supabase.  
+2. **Do not invent M11.** Run **POST-V2 / VALIDATION**: real-user testing, bugfixes, monetization hypothesis.  
+3. Only after validation: choose live billing provider + checkout.  
+4. Optional parallel: small M2 state extracted when files get painful.
 
 ---
 
 ## CURRENT STATUS
 
-**M9 Contracts DONE.** Beneficiaries record provider relationships with period/renewal/TrackedService link; providers read; obligations stay on TrackedService/Inspection. No monetization yet.
+**M10 Monetization DONE.** Plans + subscriptions + entitlements + manual activation + Settings billing UI + proof gates. No live checkout. **V2 product roadmap complete.**
 
-## NEXT MILESTONE
+## NEXT
 
-**MILESTONE 10 — Monetization**  
-Charge for Revizio only after product validation.
+**POST-V2 / VALIDATION** — deploy/sync, test with real users, gather feedback, validate charging. Do not auto-start another feature milestone.

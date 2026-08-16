@@ -7,6 +7,7 @@ import '../../../core/widgets/common_widgets.dart';
 import '../../../models/preferred_provider.dart';
 import '../../../models/tracked_service.dart';
 import '../../../providers/auth_providers.dart';
+import '../../../providers/billing_providers.dart';
 import '../../../providers/preferred_providers_providers.dart';
 import '../../../providers/workspace_providers.dart';
 
@@ -22,6 +23,8 @@ class PreferredProviderSection extends ConsumerWidget {
     final company = ref.watch(currentCompanyProvider).value;
     final beneficiaryWorkspace = ref.watch(isBeneficiaryWorkspaceProvider);
     final prefs = ref.watch(preferredProvidersProvider);
+    final canMarketplace =
+        ref.watch(companyEntitlementsProvider).canUseMarketplace;
 
     final showForOwn =
         service.isOwnObligation && (company?.isBeneficiary ?? false);
@@ -135,7 +138,7 @@ class PreferredProviderSection extends ConsumerWidget {
                   label: const Text('Alege prestator'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => _openMarketplace(context),
+                  onPressed: () => _openMarketplace(context, canMarketplace),
                   icon: const Icon(Icons.storefront_outlined),
                   label: const Text('Găsește prestator'),
                 ),
@@ -180,7 +183,7 @@ class PreferredProviderSection extends ConsumerWidget {
                   child: const Text('Schimbă prestator'),
                 ),
                 OutlinedButton.icon(
-                  onPressed: () => _openMarketplace(context),
+                  onPressed: () => _openMarketplace(context, canMarketplace),
                   icon: const Icon(Icons.storefront_outlined, size: 18),
                   label: const Text('Caută alt prestator'),
                 ),
@@ -198,7 +201,19 @@ class PreferredProviderSection extends ConsumerWidget {
     );
   }
 
-  void _openMarketplace(BuildContext context) {
+  void _openMarketplace(BuildContext context, bool canMarketplace) {
+    if (!canMarketplace) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Marketplace nu e inclus în planul curent. '
+            'Vezi Setări → Plan & facturare.',
+          ),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     final qs = <String>[
       'trackedServiceId=${Uri.encodeComponent(service.id)}',
       if (service.locationId != null && service.locationId!.isNotEmpty)

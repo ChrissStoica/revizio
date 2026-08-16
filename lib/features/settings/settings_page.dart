@@ -8,6 +8,7 @@ import '../../navigation/app_shell.dart';
 import '../../providers/auth_providers.dart';
 import '../../providers/locations_providers.dart';
 import '../../providers/service_types_providers.dart';
+import 'widgets/billing_settings_section.dart';
 import 'widgets/company_capabilities_settings_section.dart';
 import 'widgets/locations_settings_section.dart';
 import 'widgets/notifications_settings_section.dart';
@@ -59,7 +60,8 @@ class SettingsPage extends ConsumerWidget {
         children: [
           const PageHeader(
             title: 'Setări',
-            subtitle: 'Cont, firmă, profil prestator, locații, tipuri și notificări.',
+            subtitle:
+                'Cont, plan, firmă, profil prestator, locații, tipuri și notificări.',
           ),
           const SizedBox(height: 24),
           SectionCard(
@@ -106,6 +108,8 @@ class SettingsPage extends ConsumerWidget {
               ],
             ),
           ),
+          const SizedBox(height: 16),
+          const BillingSettingsSection(),
           const SizedBox(height: 16),
           const CompanyCapabilitiesSettingsSection(),
           const SizedBox(height: 16),

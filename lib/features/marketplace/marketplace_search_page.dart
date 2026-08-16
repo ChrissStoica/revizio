@@ -10,6 +10,7 @@ import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
 import '../../providers/auth_providers.dart';
 import '../../providers/locations_providers.dart';
+import '../../providers/billing_providers.dart';
 import '../../providers/marketplace_providers.dart';
 import '../../providers/service_types_providers.dart';
 import '../../providers/workspace_providers.dart';
@@ -50,6 +51,7 @@ class _MarketplaceSearchPageState extends ConsumerState<MarketplaceSearchPage> {
     final cloud = ref.watch(supabaseConfiguredProvider);
     final company = ref.watch(currentCompanyProvider).value;
     final beneficiary = ref.watch(isBeneficiaryWorkspaceProvider);
+    final entitlements = ref.watch(companyEntitlementsProvider);
     final state = ref.watch(marketplaceSearchProvider);
 
     if (!_bootstrapped) {
@@ -68,6 +70,34 @@ class _MarketplaceSearchPageState extends ConsumerState<MarketplaceSearchPage> {
             icon: Icons.storefront_outlined,
             title: 'Marketplace',
             subtitle: 'Disponibil doar în modul cloud.',
+          ),
+        ),
+      );
+    }
+
+    if (!entitlements.canUseMarketplace) {
+      return ColoredBox(
+        color: AppColors.surface,
+        child: Center(
+          child: Padding(
+            padding: EdgeInsets.all(padding),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const EmptyState(
+                  icon: Icons.lock_outline,
+                  title: 'Marketplace',
+                  subtitle:
+                      'Planul curent nu include marketplace. '
+                      'Vezi Setări → Plan & facturare pentru upgrade.',
+                ),
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => context.go('/settings'),
+                  child: const Text('Deschide planul'),
+                ),
+              ],
+            ),
           ),
         ),
       );
