@@ -222,7 +222,7 @@ class _RevisionsPageState extends ConsumerState<RevisionsPage> {
                             for (final item in filtered)
                               DataRow(
                                 onSelectChanged: (_) => context.go(
-                                  '/customers/${item.service.customerId}/services/${item.service.id}',
+                                  trackedServiceDetailPath(item.service),
                                 ),
                                 cells: [
                                   DataCell(
@@ -286,7 +286,7 @@ class _RevisionsPageState extends ConsumerState<RevisionsPage> {
                           ],
                         ),
                         onTap: () => context.go(
-                          '/customers/${item.service.customerId}/services/${item.service.id}',
+                          trackedServiceDetailPath(item.service),
                         ),
                       );
                     },

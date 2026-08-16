@@ -33,7 +33,7 @@ Dacă variabilele lipsesc, aplicația pornește în **mod local** (SharedPrefere
 
 ## Migrations (ordine obligatorie)
 
-Există **5** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
+Există **6** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/gol**, rulează-le în SQL Editor **exact în această ordine**, fiecare fișier integral, așteptând succes înainte de următorul:
 
 | # | Fișier | Ce creează / modifică |
 |---|---|---|
@@ -42,6 +42,7 @@ Există **5** fișiere în `supabase/migrations/`. Pe un proiect Supabase **nou/
 | 3 | `20260812080000_service_types_defaults.sql` | `service_type_id` nullable pe `service_revisions`, seed 5 tipuri default la crearea firmei, RPC `ensure_default_service_types()` pentru firme fără tipuri |
 | 4 | `20260813060000_tracked_services_inspections.sql` | Tabele **`tracked_services`** + **`service_inspections`**, RLS, indexuri, trigger-e de izolare; migrare conservatoare din `service_revisions` (tabela legacy rămâne) |
 | 5 | `20260816060000_company_capabilities_locations.sql` | `companies.is_provider` / `is_beneficiary`, tabel **`locations`** + RLS + default backfill, `tracked_services.location_id`, onboarding creează locație implicită |
+| 6 | `20260816180000_beneficiary_tracked_services.sql` | `tracked_services.customer_id` nullable, check owner path, isolation trigger, index `(company_id, location_id)` |
 
 **Important:** migrarea 3/4 presupune schema din migrările anterioare. Dacă rulezi doar migrarea 3 pe o bază goală:
 
@@ -51,9 +52,9 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
 
 ### Siguranță la rulare manuală
 
-- **Proiect nou/gol:** da — cele 4 migrări, în ordine, sunt sigure.
-- **Proiect existent** (deja cu migrările 1–4): rulează **doar migrarea 5**.
-- **Proiect existent** (doar 1–3): rulează **4**, apoi **5**.
+- **Proiect nou/gol:** da — cele 6 migrări, în ordine, sunt sigure.
+- **Proiect existent** (deja cu migrările 1–5): rulează **doar migrarea 6**.
+- **Proiect existent** (doar 1–4): rulează **5**, apoi **6**.
 - **Re-rulare după succes:** nu pentru `create table` (migrările 1, 4, 5).
 
 ### Dependențe între migrări
@@ -69,6 +70,8 @@ ERROR: 42P01: relation "public.service_revisions" does not exist
     → tracked_services + service_inspections + copy din service_revisions
 5 company_capabilities_locations
     → is_provider/is_beneficiary + locations + location_id backfill
+6 beneficiary_tracked_services
+    → customer_id nullable + owner path check
 ```
 
 ### Migrarea 4 — ce face cu datele existente
@@ -90,8 +93,11 @@ Conservatoare, fără ștergerea `service_revisions`:
 
 ### `tracked_services` (serviciu recurent)
 
-Câmpuri: `company_id`, `customer_id`, `service_type_id`, `title`, `location`,
+Câmpuri: `company_id`, `customer_id` (nullable — null = obligație proprie),
+`location_id`, `service_type_id`, `title`, `location` (detaliu site),
 `recurrence_months`, `notification_days`, `notes`, `active`, timestamps.
+
+Constraint: cel puțin unul dintre `customer_id` sau `location_id` trebuie setat.
 
 ### `service_inspections` (execuție / istoric)
 

@@ -1,14 +1,14 @@
 import 'json_readers.dart';
 import 'location.dart';
 
-/// Recurring service followed for a customer (tenant-scoped).
+/// Recurring service followed for a customer (provider) or own location (beneficiary).
 class TrackedService {
   const TrackedService({
     required this.id,
-    required this.customerId,
     required this.title,
     required this.location,
     required this.recurrenceMonths,
+    this.customerId,
     this.companyId,
     this.serviceTypeId,
     this.serviceTypeName = '',
@@ -23,7 +23,9 @@ class TrackedService {
 
   final String id;
   final String? companyId;
-  final String customerId;
+
+  /// Provider CRM customer. Null for beneficiary-owned (self) services.
+  final String? customerId;
   final String? serviceTypeId;
 
   /// Display name from join / local category fallback.
@@ -45,6 +47,9 @@ class TrackedService {
   final DateTime? createdAt;
   final DateTime? updatedAt;
 
+  /// Beneficiary-owned obligation (no CRM customer).
+  bool get isOwnObligation => customerId == null || customerId!.isEmpty;
+
   factory TrackedService.fromJson(Map<String, dynamic> json) {
     String typeName = readString(json, const ['serviceTypeName', 'category']) ?? '';
     final nestedType = json['service_types'];
@@ -61,7 +66,7 @@ class TrackedService {
     return TrackedService(
       id: requireString(json, const ['id']),
       companyId: readString(json, const ['companyId', 'company_id']),
-      customerId: requireString(json, const ['customerId', 'customer_id']),
+      customerId: readString(json, const ['customerId', 'customer_id']),
       serviceTypeId: readString(json, const ['serviceTypeId', 'service_type_id']),
       serviceTypeName: typeName,
       title: requireString(json, const ['title']),
@@ -88,13 +93,13 @@ class TrackedService {
   Map<String, dynamic> toJson() {
     return {
       'id': id,
-      'customerId': customerId,
       'title': title,
       'location': location,
       'recurrenceMonths': recurrenceMonths,
       'notificationDays': notificationDays,
       'notes': notes,
       'active': active,
+      if (customerId != null) 'customerId': customerId,
       if (companyId != null) 'companyId': companyId,
       if (serviceTypeId != null) 'serviceTypeId': serviceTypeId,
       if (serviceTypeName.isNotEmpty) 'serviceTypeName': serviceTypeName,
@@ -135,12 +140,13 @@ class TrackedService {
     bool? active,
     DateTime? createdAt,
     DateTime? updatedAt,
+    bool clearCustomerId = false,
     bool clearLocationId = false,
   }) {
     return TrackedService(
       id: id ?? this.id,
       companyId: companyId ?? this.companyId,
-      customerId: customerId ?? this.customerId,
+      customerId: clearCustomerId ? null : (customerId ?? this.customerId),
       serviceTypeId: serviceTypeId ?? this.serviceTypeId,
       serviceTypeName: serviceTypeName ?? this.serviceTypeName,
       title: title ?? this.title,
@@ -155,6 +161,19 @@ class TrackedService {
       updatedAt: updatedAt ?? this.updatedAt,
     );
   }
+}
+
+/// Deep link to service detail (provider CRM vs beneficiary location).
+String trackedServiceDetailPath(TrackedService service) {
+  final customerId = service.customerId;
+  if (customerId != null && customerId.isNotEmpty) {
+    return '/customers/$customerId/services/${service.id}';
+  }
+  final locationId = service.locationId;
+  if (locationId != null && locationId.isNotEmpty) {
+    return '/locations/$locationId/services/${service.id}';
+  }
+  return '/revisions';
 }
 
 /// UI label: company location name + optional site detail.

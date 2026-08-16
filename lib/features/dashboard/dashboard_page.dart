@@ -7,9 +7,11 @@ import '../../core/utils/breakpoints.dart';
 import '../../core/utils/revision_status.dart';
 import '../../core/widgets/common_widgets.dart';
 import '../../models/inspection_operational_status.dart';
+import '../../models/tracked_service.dart';
 import '../../models/tracked_service_overview.dart';
 import '../../navigation/app_router.dart';
 import '../../providers/app_providers.dart';
+import '../../providers/workspace_providers.dart';
 import '../customers/widgets/operational_action_dialogs.dart';
 import 'widgets/attention_list.dart';
 import 'widgets/kpi_cards.dart';
@@ -95,6 +97,7 @@ class DashboardPage extends ConsumerWidget {
     final customers = ref.watch(customersProvider);
     final overviews = ref.watch(trackedServiceOverviewsProvider);
     final attentionItems = ref.watch(attentionOverviewsProvider);
+    final beneficiary = ref.watch(isBeneficiaryWorkspaceProvider);
     final padding = contentPaddingFor(context);
 
     final openWithDue = overviews.where((o) => o.dueDate != null);
@@ -110,22 +113,30 @@ class DashboardPage extends ConsumerWidget {
       return d >= 0 && d <= 30;
     }).length;
 
+    final uniqueLocations = <String>{
+      for (final o in overviews)
+        if (o.service.locationId != null) o.service.locationId!,
+    };
+
     return ColoredBox(
       color: AppColors.surface,
       child: ListView(
         padding: EdgeInsets.all(padding),
         children: [
-          const PageHeader(
+          PageHeader(
             title: 'Bun venit în Revizio',
-            subtitle:
-                'Urmărește serviciile recurente și fluxul operațional al reviziilor.',
+            subtitle: beneficiary
+                ? 'Urmărește serviciile și scadențele locațiilor tale.'
+                : 'Urmărește serviciile recurente și fluxul operațional al reviziilor.',
           ),
           const SizedBox(height: 28),
           KpiCards(
             expired: expired,
             dueIn7Days: in7,
             dueIn30Days: in30,
-            activeCustomers: customers.length,
+            activeCustomers:
+                beneficiary ? uniqueLocations.length : customers.length,
+            fourthLabel: beneficiary ? 'Locații active' : 'Clienți activi',
           ),
           const SizedBox(height: 28),
           SectionCard(
@@ -137,10 +148,12 @@ class DashboardPage extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
                   child: Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Necesită atenție',
-                          style: TextStyle(
+                          beneficiary
+                              ? 'Necesită atenție'
+                              : 'Necesită atenție',
+                          style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
@@ -167,12 +180,17 @@ class DashboardPage extends ConsumerWidget {
                 else
                   AttentionList(
                     items: attentionItems,
-                    onViewCustomer: (customerId) =>
-                        context.go('/customers/$customerId'),
+                    onViewCustomer: (customerId) {
+                      if (customerId.isEmpty) {
+                        context.go('/locations');
+                      } else {
+                        context.go('/customers/$customerId');
+                      }
+                    },
                     onPrimaryAction: (overview) =>
                         _primaryAction(context, ref, overview),
                     onOpenDetails: (overview) => context.go(
-                      '/customers/${overview.service.customerId}/services/${overview.service.id}',
+                      trackedServiceDetailPath(overview.service),
                     ),
                   ),
               ],

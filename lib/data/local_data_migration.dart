@@ -81,8 +81,12 @@ class LocalDataMigration {
       }
 
       for (final local in localServices) {
-        final mappedCustomerId = customerIdMap[local.customerId];
-        if (mappedCustomerId == null) continue;
+        String? mappedCustomerId;
+        final rawCustomerId = local.customerId;
+        if (rawCustomerId != null && rawCustomerId.isNotEmpty) {
+          mappedCustomerId = customerIdMap[rawCustomerId];
+          if (mappedCustomerId == null) continue;
+        }
 
         final created = await trackedServicesRepository.create(
           companyId: companyId,
@@ -90,6 +94,7 @@ class LocalDataMigration {
             companyId: companyId,
             customerId: mappedCustomerId,
             serviceTypeId: null,
+            clearCustomerId: mappedCustomerId == null,
           ),
         );
         serviceIdMap[local.id] = created.id;

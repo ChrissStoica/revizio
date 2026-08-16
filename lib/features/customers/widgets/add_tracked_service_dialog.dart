@@ -23,12 +23,22 @@ class NewTrackedServiceDraft {
 class AddTrackedServiceDialog extends ConsumerStatefulWidget {
   const AddTrackedServiceDialog({
     super.key,
-    required this.customerId,
+    this.customerId,
+    this.locationId,
     this.initialLocation = '',
-  });
+    this.initialLocationName = '',
+  }) : assert(
+          customerId != null || locationId != null,
+          'Provide customerId (provider) or locationId (beneficiary).',
+        );
 
-  final String customerId;
+  /// Provider CRM path.
+  final String? customerId;
+
+  /// Beneficiary own-service path.
+  final String? locationId;
   final String initialLocation;
+  final String initialLocationName;
 
   @override
   ConsumerState<AddTrackedServiceDialog> createState() =>
@@ -52,6 +62,9 @@ class _AddTrackedServiceDialogState
 
   static const _presets = {3, 6, 12, 24};
 
+  bool get _isBeneficiaryPath =>
+      widget.customerId == null || widget.customerId!.isEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -62,6 +75,7 @@ class _AddTrackedServiceDialogState
     _notificationDays = TextEditingController(text: '30');
     _last = DateTime.now().subtract(const Duration(days: 365));
     _presetMonths = 12;
+    _selectedLocationId = widget.locationId;
   }
 
   @override
@@ -102,7 +116,7 @@ class _AddTrackedServiceDialogState
     }
 
     final locations = ref.read(locationsProvider).items;
-    String? selectedId = _selectedLocationId;
+    String? selectedId = _selectedLocationId ?? widget.locationId;
     if (selectedId == null) {
       for (final loc in locations) {
         if (loc.isDefault) {
@@ -112,7 +126,16 @@ class _AddTrackedServiceDialogState
       }
       selectedId ??= locations.isNotEmpty ? locations.first.id : null;
     }
-    var locationName = '';
+
+    if (_isBeneficiaryPath &&
+        (selectedId == null || selectedId.trim().isEmpty)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selectează locația firmei')),
+      );
+      return;
+    }
+
+    var locationName = widget.initialLocationName;
     if (selectedId != null) {
       for (final loc in locations) {
         if (loc.id == selectedId) {
@@ -130,7 +153,7 @@ class _AddTrackedServiceDialogState
 
     final service = TrackedService(
       id: id,
-      customerId: widget.customerId,
+      customerId: _isBeneficiaryPath ? null : widget.customerId,
       serviceTypeId: _selectedTypeId,
       serviceTypeName: _typeName.trim(),
       title: title,
@@ -159,11 +182,16 @@ class _AddTrackedServiceDialogState
     final locations = ref.watch(locationsProvider).items;
     final defaultLoc = ref.watch(defaultLocationProvider);
     final effectiveLocationId = _selectedLocationId ??
+        widget.locationId ??
         defaultLoc?.id ??
         (locations.isNotEmpty ? locations.first.id : null);
 
     return AlertDialog(
-      title: const Text('Adaugă serviciu urmărit'),
+      title: Text(
+        _isBeneficiaryPath
+            ? 'Adaugă serviciu propriu'
+            : 'Adaugă serviciu urmărit',
+      ),
       content: SizedBox(
         width: 480,
         child: Form(
@@ -257,8 +285,9 @@ class _AddTrackedServiceDialogState
                           ),
                         ),
                     ],
-                    onChanged: (id) =>
-                        setState(() => _selectedLocationId = id),
+                    onChanged: _isBeneficiaryPath && widget.locationId != null
+                        ? null
+                        : (id) => setState(() => _selectedLocationId = id),
                     validator: (v) =>
                         v == null ? 'Selectează locația firmei' : null,
                   ),
@@ -267,7 +296,7 @@ class _AddTrackedServiceDialogState
                   controller: _location,
                   decoration: const InputDecoration(
                     labelText: 'Detaliu locație',
-                    hintText: 'Ex. Depozit, etaj 2, sediu client',
+                    hintText: 'Ex. Depozit, etaj 2, sediu',
                   ),
                 ),
                 const SizedBox(height: 12),

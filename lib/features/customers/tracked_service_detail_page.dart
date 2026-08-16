@@ -17,12 +17,22 @@ import 'widgets/operational_action_dialogs.dart';
 class TrackedServiceDetailPage extends ConsumerWidget {
   const TrackedServiceDetailPage({
     super.key,
-    required this.customerId,
     required this.serviceId,
+    this.customerId,
+    this.locationId,
   });
 
-  final String customerId;
+  final String? customerId;
+  final String? locationId;
   final String serviceId;
+
+  String _backPath(TrackedService service) {
+    final c = customerId ?? service.customerId;
+    if (c != null && c.isNotEmpty) return '/customers/$c';
+    final l = locationId ?? service.locationId;
+    if (l != null && l.isNotEmpty) return '/locations/$l';
+    return '/revisions';
+  }
 
   Future<void> _deleteService(
     BuildContext context,
@@ -62,7 +72,7 @@ class TrackedServiceDetailPage extends ConsumerWidget {
           behavior: SnackBarBehavior.floating,
         ),
       );
-      context.go('/customers/$customerId');
+      context.go(_backPath(service));
     } catch (_) {}
   }
 
@@ -145,13 +155,16 @@ class TrackedServiceDetailPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final customer = ref.watch(customerByIdProvider(customerId));
+    final resolvedCustomerId = customerId;
+    final customer = resolvedCustomerId == null
+        ? null
+        : ref.watch(customerByIdProvider(resolvedCustomerId));
     final service = ref.watch(trackedServiceByIdProvider(serviceId));
     final history = ref.watch(inspectionsForTrackedServiceProvider(serviceId));
     final current = currentOpenInspection(history, serviceId);
     final padding = contentPaddingFor(context);
 
-    if (customer == null || service == null) {
+    if (service == null) {
       return const ColoredBox(
         color: AppColors.surface,
         child: Center(
@@ -165,6 +178,13 @@ class TrackedServiceDetailPage extends ConsumerWidget {
 
     final temporal = current == null ? null : statusForDate(current.dueDate);
     final days = current == null ? null : daysRemainingUntil(current.dueDate);
+    final backPath = _backPath(service);
+    final backLabel = service.isOwnObligation
+        ? 'Înapoi la locație'
+        : 'Înapoi la client';
+    final locationLabel = trackedServiceLocationLabel(service);
+    final subtitle = customer?.companyName ??
+        (locationLabel.isNotEmpty ? locationLabel : 'Serviciu propriu');
 
     return ColoredBox(
       color: AppColors.surface,
@@ -173,12 +193,12 @@ class TrackedServiceDetailPage extends ConsumerWidget {
         children: [
           PageHeader(
             title: service.title,
-            subtitle: customer.companyName,
+            subtitle: subtitle,
             actions: [
               OutlinedButton.icon(
-                onPressed: () => context.go('/customers/$customerId'),
+                onPressed: () => context.go(backPath),
                 icon: const Icon(Icons.arrow_back),
-                label: const Text('Înapoi la client'),
+                label: Text(backLabel),
               ),
               OutlinedButton.icon(
                 onPressed: () => _deleteService(context, ref, service),

@@ -18,6 +18,7 @@ import '../models/service_inspection.dart';
 import '../models/tracked_service.dart';
 import '../models/tracked_service_overview.dart';
 import 'auth_providers.dart';
+import 'workspace_providers.dart';
 
 /// Must be overridden in [main] (and tests) with a ready [LocalStore].
 final localStoreProvider = Provider<LocalStore>((ref) {
@@ -335,6 +336,16 @@ class AppStateNotifier extends Notifier<AppState> {
     late TrackedService createdService;
     await _runMutation(() async {
       final withLocation = await _ensureLocationId(draft);
+      final customerId = withLocation.customerId?.trim();
+      final hasCustomer = customerId != null && customerId.isNotEmpty;
+      if (!hasCustomer &&
+          (withLocation.locationId == null ||
+              withLocation.locationId!.trim().isEmpty)) {
+        throw StateError(
+          'Serviciul propriu necesită o locație a firmei.',
+        );
+      }
+
       final firstDue = addCalendarMonths(
         dateOnly(lastInspectionDate),
         withLocation.recurrenceMonths,
@@ -657,6 +668,19 @@ final trackedServicesForCustomerProvider =
       .toList(growable: false);
 });
 
+final trackedServicesForLocationProvider =
+    Provider.family<List<TrackedService>, String>((ref, locationId) {
+  return ref
+      .watch(trackedServicesProvider)
+      .where(
+        (s) =>
+            s.active &&
+            s.locationId == locationId &&
+            s.isOwnObligation,
+      )
+      .toList(growable: false);
+});
+
 final inspectionsForTrackedServiceProvider =
     Provider.family<List<ServiceInspection>, String>((ref, serviceId) {
   return historyForService(ref.watch(serviceInspectionsProvider), serviceId);
@@ -668,8 +692,11 @@ final trackedServiceOverviewsProvider = Provider<List<TrackedServiceOverview>>((
   final customers = ref.watch(customersProvider);
   final services = ref.watch(trackedServicesProvider);
   final inspections = ref.watch(serviceInspectionsProvider);
+  final beneficiaryWorkspace =
+      ref.watch(workspaceModeProvider) == WorkspaceMode.beneficiary;
 
-  Customer? customerOf(String id) {
+  Customer? customerOf(String? id) {
+    if (id == null || id.isEmpty) return null;
     try {
       return customers.firstWhere((c) => c.id == id);
     } catch (_) {
@@ -679,7 +706,10 @@ final trackedServiceOverviewsProvider = Provider<List<TrackedServiceOverview>>((
 
   return [
     for (final service in services)
-      if (service.active)
+      if (service.active &&
+          (beneficiaryWorkspace
+              ? service.isOwnObligation
+              : !service.isOwnObligation))
         TrackedServiceOverview(
           service: service,
           currentInspection: currentOpenInspection(inspections, service.id),

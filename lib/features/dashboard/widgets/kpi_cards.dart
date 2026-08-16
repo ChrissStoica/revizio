@@ -9,12 +9,14 @@ class KpiCards extends StatelessWidget {
     required this.dueIn7Days,
     required this.dueIn30Days,
     required this.activeCustomers,
+    this.fourthLabel = 'Clienți activi',
   });
 
   final int expired;
   final int dueIn7Days;
   final int dueIn30Days;
   final int activeCustomers;
+  final String fourthLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +40,7 @@ class KpiCards extends StatelessWidget {
         icon: Icons.event_note_outlined,
       ),
       _KpiData(
-        label: 'Clienți activi',
+        label: fourthLabel,
         value: activeCustomers,
         color: AppColors.kpiActive,
         icon: Icons.business_outlined,

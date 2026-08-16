@@ -12,9 +12,12 @@ import '../features/customers/customer_detail_page.dart';
 import '../features/customers/customers_page.dart';
 import '../features/customers/tracked_service_detail_page.dart';
 import '../features/dashboard/dashboard_page.dart';
+import '../features/locations/company_locations_page.dart';
+import '../features/locations/location_detail_page.dart';
 import '../features/revisions/revisions_page.dart';
 import '../features/settings/settings_page.dart';
 import '../providers/auth_providers.dart';
+import '../providers/workspace_providers.dart';
 import 'app_shell.dart';
 
 final GlobalKey<NavigatorState> _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -28,9 +31,11 @@ bool _isAuthRoute(String location) {
 }
 
 final appRouterProvider = Provider<GoRouter>((ref) {
-  // Keep a stable GoRouter instance; refresh via listenable on auth ticks.
   final refresh = ref.watch(authRefreshProvider);
   ref.listen<int>(authTickProvider, (_, _) {
+    refresh.value = ref.read(authTickProvider);
+  });
+  ref.listen<WorkspaceMode>(workspaceModeProvider, (_, _) {
     refresh.value = ref.read(authTickProvider);
   });
 
@@ -40,10 +45,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     refreshListenable: refresh,
     redirect: (context, state) {
       final cloud = ref.read(supabaseConfiguredProvider);
-      // Local MVP / tests without Supabase: no auth gate.
       if (!cloud) return null;
 
-      // Read live session from client (not a possibly-stale provider cache).
       final loggedIn =
           ref.read(authRepositoryProvider).currentSession != null;
       final loc = state.matchedLocation;
@@ -51,6 +54,24 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
       if (!loggedIn && !onAuth) return '/login';
       if (loggedIn && onAuth) return '/';
+
+      final mode = ref.read(workspaceModeProvider);
+      final canProvider = ref.read(canUseProviderWorkspaceProvider);
+      final canBeneficiary = ref.read(canUseBeneficiaryWorkspaceProvider);
+
+      if (mode == WorkspaceMode.beneficiary || !canProvider) {
+        if (loc.startsWith('/customers')) {
+          return canBeneficiary ? '/locations' : '/';
+        }
+      }
+      if (mode == WorkspaceMode.provider || !canBeneficiary) {
+        if (loc == '/locations' || loc.startsWith('/locations/')) {
+          // Allow location detail only in beneficiary workspace.
+          if (!canBeneficiary || mode != WorkspaceMode.beneficiary) {
+            return canProvider ? '/customers' : '/';
+          }
+        }
+      }
       return null;
     },
     routes: [
@@ -115,6 +136,38 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ],
           ),
           GoRoute(
+            path: '/locations',
+            pageBuilder: (context, state) => const NoTransitionPage(
+              child: CompanyLocationsPage(),
+            ),
+            routes: [
+              GoRoute(
+                path: ':id',
+                pageBuilder: (context, state) {
+                  final id = state.pathParameters['id']!;
+                  return NoTransitionPage(
+                    child: LocationDetailPage(locationId: id),
+                  );
+                },
+                routes: [
+                  GoRoute(
+                    path: 'services/:serviceId',
+                    pageBuilder: (context, state) {
+                      final locationId = state.pathParameters['id']!;
+                      final serviceId = state.pathParameters['serviceId']!;
+                      return NoTransitionPage(
+                        child: TrackedServiceDetailPage(
+                          locationId: locationId,
+                          serviceId: serviceId,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ],
+          ),
+          GoRoute(
             path: '/revisions',
             pageBuilder: (context, state) => const NoTransitionPage(
               child: RevisionsPage(),
@@ -152,6 +205,77 @@ class NavDestination {
   final String path;
 }
 
+List<NavDestination> navDestinationsFor(WorkspaceMode mode) {
+  if (mode == WorkspaceMode.beneficiary) {
+    return const [
+      NavDestination(
+        label: 'Dashboard',
+        icon: Icons.dashboard_outlined,
+        selectedIcon: Icons.dashboard,
+        path: '/',
+      ),
+      NavDestination(
+        label: 'Locații',
+        icon: Icons.place_outlined,
+        selectedIcon: Icons.place,
+        path: '/locations',
+      ),
+      NavDestination(
+        label: 'Scadențe',
+        icon: Icons.fact_check_outlined,
+        selectedIcon: Icons.fact_check,
+        path: '/revisions',
+      ),
+      NavDestination(
+        label: 'Calendar',
+        icon: Icons.calendar_month_outlined,
+        selectedIcon: Icons.calendar_month,
+        path: '/calendar',
+      ),
+      NavDestination(
+        label: 'Setări',
+        icon: Icons.settings_outlined,
+        selectedIcon: Icons.settings,
+        path: '/settings',
+      ),
+    ];
+  }
+
+  return const [
+    NavDestination(
+      label: 'Dashboard',
+      icon: Icons.dashboard_outlined,
+      selectedIcon: Icons.dashboard,
+      path: '/',
+    ),
+    NavDestination(
+      label: 'Clienți',
+      icon: Icons.people_outline,
+      selectedIcon: Icons.people,
+      path: '/customers',
+    ),
+    NavDestination(
+      label: 'Revizii',
+      icon: Icons.fact_check_outlined,
+      selectedIcon: Icons.fact_check,
+      path: '/revisions',
+    ),
+    NavDestination(
+      label: 'Calendar',
+      icon: Icons.calendar_month_outlined,
+      selectedIcon: Icons.calendar_month,
+      path: '/calendar',
+    ),
+    NavDestination(
+      label: 'Setări',
+      icon: Icons.settings_outlined,
+      selectedIcon: Icons.settings,
+      path: '/settings',
+    ),
+  ];
+}
+
+/// Legacy constant for tests / callers that expect a fixed list (provider).
 const List<NavDestination> navDestinations = [
   NavDestination(
     label: 'Dashboard',
@@ -185,19 +309,31 @@ const List<NavDestination> navDestinations = [
   ),
 ];
 
-int selectedNavIndex(String location) {
-  if (location.startsWith('/customers')) return 1;
-  if (location.startsWith('/revisions')) return 2;
-  if (location.startsWith('/calendar')) return 3;
-  if (location.startsWith('/settings')) return 4;
+int selectedNavIndex(String location, {WorkspaceMode mode = WorkspaceMode.provider}) {
+  final destinations = navDestinationsFor(mode);
+  for (var i = 0; i < destinations.length; i++) {
+    final path = destinations[i].path;
+    if (path == '/') {
+      if (location == '/' || location.isEmpty) return i;
+      continue;
+    }
+    if (location == path || location.startsWith('$path/')) return i;
+  }
   return 0;
 }
 
-String pageTitleForLocation(String location) {
+String pageTitleForLocation(
+  String location, {
+  WorkspaceMode mode = WorkspaceMode.provider,
+}) {
   if (location.contains('/services/')) return 'Detalii serviciu';
+  if (location.startsWith('/locations/')) return 'Detalii locație';
+  if (location.startsWith('/locations')) return 'Locații';
   if (location.startsWith('/customers/')) return 'Detalii client';
   if (location.startsWith('/customers')) return 'Clienți';
-  if (location.startsWith('/revisions')) return 'Revizii';
+  if (location.startsWith('/revisions')) {
+    return mode == WorkspaceMode.beneficiary ? 'Scadențe' : 'Revizii';
+  }
   if (location.startsWith('/calendar')) return 'Calendar';
   if (location.startsWith('/settings')) return 'Setări';
   return 'Dashboard';

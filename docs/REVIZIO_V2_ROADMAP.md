@@ -1,0 +1,962 @@
+# Revizio V2 — Development Roadmap
+
+**Source of truth** for Revizio V2 development.  
+When starting work, say: *„Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`”*.
+
+| | |
+|---|---|
+| **CURRENT STATUS** | **MILESTONE 1 — Beneficiary Mode Foundation is DONE.** Provider CRM unchanged; beneficiary workspace tracks own services on locations (`customer_id` nullable). |
+| **NEXT MILESTONE** | **MILESTONE 3 — Notifications / Retention** |
+| **Branch reference** | `cursor/operational-workflow-3472` |
+| **Live web** | https://revizio-72h.pages.dev |
+| **Do not start** | Marketplace, Preferred Providers, Service Requests, monetization, contracts until their milestone is NEXT. |
+
+> **Note:** M2 (State cleanup) remains `PLANNED` (incremental) and may proceed in small PRs alongside M3; it is **not** the NEXT product milestone.
+
+---
+
+## CURRENT STATUS (detail)
+
+### What works today (post-M1)
+
+- Multi-tenant SaaS for **service providers**: customers → tracked services → inspections.
+- **Beneficiary workspace**: own locations → own tracked services (no Customer) → dues / calendar / complete → next due.
+- Workspace switcher when company is both provider and beneficiary.
+- Operational workflow: `to_contact → contacted → scheduled → completed` → auto next due.
+- Company flags `is_provider` / `is_beneficiary` (Settings).
+- First-class `locations` + `tracked_services.location_id` + free-text site detail.
+- Auth, RLS own-company, Cloudflare Pages deploy, local SharedPreferences fallback.
+
+### What does **not** work yet
+
+- No notifications engine.
+- No provider public profile, preferred providers, service requests, marketplace.
+- Migrations `#5` (capabilities/locations) and `#6` (nullable `customer_id`) must be **applied on live Supabase** if not already.
+
+### NEXT MILESTONE (actionable)
+
+**MILESTONE 3 — Notifications / Retention**
+
+Goal: alert before due dates so Revizio prevents missed obligations.
+
+---
+
+# 1. Current application state
+
+## 1.1 CORE EXISTENT (pre-V2 product)
+
+| Area | Status | Notes (code) |
+|---|---|---|
+| Auth | Live | Supabase Auth; register → company + admin profile; `auth_navigation` + GoRouter refresh |
+| Company | Live | `companies`; tenant root |
+| UserProfile / UserRole | Live | `profiles`; roles `admin` / `technician` / `operator` — **stored, not enforced** in UI/RLS |
+| Customer | Live | Provider CRM; `customers.company_id` = owning provider |
+| ServiceType | Live | Per-company catalog; Settings CRUD |
+| TrackedService | Live | Recurring obligation; tied to `customer_id` |
+| ServiceInspection | Live | Due / schedule / complete / history |
+| Dashboard | Live | KPIs + attention list |
+| Calendar | Live | Due / scheduled events |
+| Operational workflow | Live | Contact → schedule → complete → next inspection |
+| Supabase | Live | Auth + Postgres |
+| RLS | Live | `company_id = get_my_company_id()` on business tables |
+| Cloudflare Pages | Live | `https://revizio-72h.pages.dev` |
+| Local fallback | Live | SharedPreferences when no `--dart-define` |
+
+Domain chain (provider):
+
+```text
+Company → Customer → TrackedService → ServiceInspection
+```
+
+## 1.2 V2 FOUNDATION — IMPLEMENTAT (`cab560a`) — **DONE**
+
+Commit: `cab560a` — *Add company capabilities and first-class locations foundation.*
+
+| Item | Status |
+|---|---|
+| `companies.is_provider` | DONE |
+| `companies.is_beneficiary` | DONE |
+| Table `locations` | DONE |
+| RLS on `locations` | DONE |
+| Default location per company | DONE |
+| Backfill locations + `location_id` | DONE |
+| `tracked_services.location_id` | DONE |
+| Model `CompanyLocation` | DONE |
+| `LocationsRepository` | DONE |
+| `locationsProvider` | DONE |
+| Settings → Tip firmă | DONE |
+| Settings → Locații CRUD | DONE |
+| Location picker on add TrackedService | DONE |
+| Compatibility: `location` text = site detail | DONE |
+
+**Migration (must apply on live DB):**
+
+`supabase/migrations/20260816060000_company_capabilities_locations.sql`
+
+If this SQL has not been run on the production Supabase project, cloud location features will fail until it is applied (SQL Editor / `psql`), in order after migrations 1–4.
+
+**Explicitly not in Foundation:** beneficiary nav, nullable `customer_id`, marketplace, notifications.
+
+---
+
+# 2. Architectural principles (mandatory)
+
+Any future feature **must** respect these rules.
+
+### Company capabilities ≠ User roles
+
+| Layer | Values | Meaning |
+|---|---|---|
+| **Company** | `is_provider`, `is_beneficiary` | What the **firm** can do on the platform |
+| **User** | `admin`, `technician`, `operator` | What a **person** can do inside the firm |
+
+A company may be provider-only, beneficiary-only, or both.  
+**Never** encode beneficiary/provider as `UserRole`.
+
+### Customer ≠ Company
+
+- `Customer` = private CRM record of a **provider**.
+- `Company` = platform identity of a firm.
+- Future: optional `customers.linked_company_id` (nullable, explicit claim/link only).
+- **No auto-merge** when a CRM customer registers as a Company.
+
+### TrackedService + ServiceInspection remain the core
+
+| Concept | Model |
+|---|---|
+| Recurring obligation / service | `TrackedService` |
+| Due date + execution + cycle history | `ServiceInspection` |
+
+Do **not** invent a parallel `Revision` entity without a strong, documented reason.
+
+### Marketplace is a later layer
+
+Order:
+
+```text
+core → beneficiary → provider identity → preferred provider → service request → marketplace
+```
+
+Marketplace must not become the foundation of the app.
+
+### Existing commercial relationships first
+
+Default path:
+
+```text
+Service need → PreferredProvider
+```
+
+Marketplace only via explicit action: **„Caută alt prestator”**.
+
+### Provider workflow backward compatibility
+
+Existing providers must keep: Customers → TrackedServices → Inspections → Calendar → Dashboard without forced migration to beneficiary UX.
+
+---
+
+# 3. Roadmap milestones
+
+## Dependency map
+
+```text
+M0 V2 Foundation ✅
+        │
+        ▼
+M1 Beneficiary Mode ✅
+        │
+        ├──────────────────┐
+        ▼                  ▼
+M2 State cleanup       M3 Notifications  ◄── NEXT
+ (incremental)
+        │
+        └────────┬─────────┘
+                 │
+                 ▼
+        M4 Provider Identity
+                 │
+                 ▼
+        M5 Preferred Providers
+                 │
+                 ▼
+        M6 Service Requests
+                 │
+                 ▼
+        M7 Marketplace
+                 │
+                 ▼
+        M8 Trust
+                 │
+                 ▼
+        M9 Contracts
+                 │
+                 ▼
+        M10 Monetization (last)
+```
+
+Parallel note: **M3 Notifications** can start once M1 ships a stable due-date owner; it does not require marketplace. **M2** should be done *incrementally during/after M1*, not as a blocking rewrite before M1.
+
+---
+
+## MILESTONE 0 — V2 Foundation
+
+### Status
+
+`DONE` (`cab560a`)
+
+### Product goal
+
+Prepare domain for dual company faces (provider/beneficiary) and multi-site companies without breaking provider CRM.
+
+### User value
+
+Admins can mark firm type and manage company locations; services can reference a firm location while keeping site detail text.
+
+### Dependencies
+
+None (base).
+
+### Domain changes
+
+`Company` flags; `CompanyLocation`; `TrackedService.locationId`.
+
+### Database changes
+
+See migration `20260816060000_company_capabilities_locations.sql`.
+
+### RLS / Security
+
+Own-company on `locations`; location isolation on tracked services.
+
+### Repository / Riverpod / UI / Routing
+
+As shipped in `cab560a` (locations repo/provider, Settings sections, picker).
+
+### Migration strategy
+
+Additive backfill; keep `location` text.
+
+### Backward compatibility
+
+Provider flow unchanged.
+
+### Tests
+
+`test/capabilities_locations_test.dart` + regressions.
+
+### Acceptance criteria
+
+Met in `cab560a` (analyze/test green; Settings + picker; default location).
+
+### Explicitly NOT in this milestone
+
+Beneficiary mode, marketplace, notifications.
+
+---
+
+## MILESTONE 1 — Beneficiary Mode Foundation
+
+### Status
+
+`DONE`
+
+### Product goal
+
+A beneficiary company knows **what** must be checked and **when**, on **which site**, without acting as a service provider CRM.
+
+### User value
+
+Beneficiary: own locations → own tracked services → due dates / calendar / complete cycle.  
+Provider: unchanged CRM for clients.
+
+### Dependencies
+
+- **Requires:** M0 DONE  
+- **Does not require:** M4–M10  
+- **Should coordinate with:** light M2 splits as needed (workspace mode)
+
+### Domain changes
+
+- `TrackedService.customerId` → **nullable** (provider services keep customer; beneficiary rows omit or null).
+- Ownership: `tracked_services.company_id` = firm that **owns** the obligation (beneficiary self-tracking OR provider tracking a client).
+- Optional: `ownership_kind` / derive from `customer_id IS NULL` vs not.
+- Workspace preference: `beneficiary` | `provider` (session or profile preference), gated by company capabilities.
+- Reuse `ServiceInspection` unchanged for cycle logic.
+
+### Database changes
+
+- `ALTER tracked_services.customer_id DROP NOT NULL` (after app supports null).
+- Relax / update `enforce_tracked_service_company_isolation` for null customer (still enforce location/type company match).
+- Check constraint: provider path requires `customer_id`; beneficiary path requires `location_id` (enforce in app first, then DB).
+- Indexes: `(company_id, location_id)`, open inspections unchanged.
+- **No** marketplace tables.
+
+### RLS / Security
+
+Still single-tenant own-company on tracked services / inspections.  
+No bi-company yet.  
+Capabilities gate **UI creation**, not a substitute for RLS.
+
+### Repository changes
+
+- `TrackedServicesRepository`: create/list without customer; filter by location.
+- `ServiceInspectionsRepository`: unchanged complete semantics.
+- Possibly `BeneficiaryServicesRepository` thin wrapper — only if it clarifies ownership; prefer extending existing repos.
+
+### Riverpod / State
+
+- `workspaceModeProvider` (beneficiary | provider).
+- Split or filter overviews: provider overviews (with customer) vs beneficiary (with location).
+- Avoid stuffing both modes blindly into one undifferentiated list without labels.
+
+### UI / UX
+
+- If `is_beneficiary`: nav items e.g. **Locațiile mele**, **Scadențele mele** (or mode switch in shell).
+- Location detail → list/add own tracked services (no customer picker).
+- Beneficiary dashboard: due soon / expired for **own** services.
+- Beneficiary calendar: own dues/schedules.
+- If provider-only: keep current **Clienți** UX.
+- If both: switcher; default to last used / provider if historically provider.
+
+### Routing
+
+Examples (final paths may vary slightly):
+
+- `/locations` (may already be Settings-only — elevate if needed)
+- `/locations/:id`
+- `/locations/:id/services/:serviceId` **or** reuse service detail without customer in path
+- Keep `/customers/...` for provider mode
+
+### Migration strategy
+
+1. Deploy app that tolerates null `customer_id` in models **before** or **with** DB alter.
+2. Alter DB nullable.
+3. Existing rows: always have `customer_id` — no backfill destructive.
+4. New beneficiary services: `customer_id` null + `location_id` set.
+
+### Backward compatibility
+
+- Provider create path still requires customer.
+- Do not force providers to use beneficiary screens.
+- `location` text remains site detail.
+
+### Tests
+
+- Create beneficiary service without customer → inspection → complete → next due.
+- Provider create with customer still works.
+- Isolation: cannot attach another company’s location.
+- Workspace gating: beneficiary-only cannot open customer CRM (or empty/disabled).
+- Regression: operational workflow + capabilities/locations tests.
+
+### Acceptance criteria
+
+- [x] Company with `is_beneficiary=true` can add a tracked service on a location **without** a Customer.
+- [x] Due dates appear on beneficiary dashboard/calendar.
+- [x] Complete generates next `ServiceInspection`.
+- [x] Provider-only companies retain previous UX and data.
+- [x] Mixed companies can switch workspace without data loss.
+- [x] No marketplace / preferred / notifications engine.
+- [x] Migration in repo; analyze + tests green (**apply SQL on live Supabase**).
+
+### Delivery notes
+
+- SQL: `supabase/migrations/20260816180000_beneficiary_tracked_services.sql`
+- Workspace: `lib/providers/workspace_providers.dart`
+- Routes: `/locations`, `/locations/:id`, `/locations/:id/services/:serviceId`
+- Tests: `test/beneficiary_mode_test.dart`
+
+### Explicitly NOT in this milestone
+
+- Preferred providers, service requests, marketplace  
+- Notifications engine (M3)  
+- Provider public profile (M4)  
+- Monetization  
+- Dropping `ServiceRevision`  
+- Full AppState rewrite (only minimal splits — see M2)
+
+---
+
+## MILESTONE 2 — State / Domain Cleanup
+
+### Status
+
+`PLANNED` (incremental; **do not block** M1 start)
+
+### Product goal
+
+Reduce risk of bugs as dual workspace grows, without a general rewrite.
+
+### User value
+
+More reliable app; faster feature work later.
+
+### Dependencies
+
+Best done **during/after early M1**. Not a prerequisite gate if M1 can filter lists in `AppStateNotifier` first.
+
+### Domain changes
+
+None required for product concepts.
+
+### Database changes
+
+None.
+
+### RLS / Security
+
+N/A.
+
+### Repository changes
+
+Keep repositories as source of cloud I/O; avoid new god-objects.
+
+### Riverpod / State
+
+Split gradually from `AppStateNotifier`:
+
+- locations (already separate provider)  
+- inspections / tracked services notifiers if dual-mode becomes painful  
+- company/workspace providers  
+
+**Rule:** extract only when a file/PR needs it — no big-bang.
+
+### UI / UX / Routing
+
+No user-facing redesign.
+
+### Migration strategy
+
+N/A.
+
+### Backward compatibility
+
+Same screens; same providers names where possible.
+
+### Tests
+
+Provider unit tests for extracted notifiers; widget smoke for dashboard.
+
+### Acceptance criteria
+
+- [ ] Dual-mode state is readable without a single 700+ line mutation surface for all domains (target, not dogma).
+- [ ] No behavior regression on provider workflow.
+
+### Explicitly NOT in this milestone
+
+Rewrite of go_router, redesign, new domain tables.
+
+---
+
+## MILESTONE 3 — Notifications / Retention
+
+### Status
+
+`NEXT`
+
+### Product goal
+
+Revizio prevents missed due dates (retention / money protection).
+
+### User value
+
+Beneficiary and provider get timely alerts before expiry.
+
+### Dependencies
+
+**Requires usable due ownership from M1** (or provider-only dues already exist — can ship provider notifications earlier, but beneficiary must be covered once M1 exists). Prefer after M1 acceptance.
+
+### Domain changes
+
+Notification preference per company/user; notification event / outbox records.
+
+### Database changes
+
+- `notification_preferences` (company_id / user_id, channels, lead days)  
+- `notification_outbox` (target, payload, status, idempotency key, attempts)  
+- Indexes on status + scheduled_for  
+
+### RLS / Security
+
+Private to company; send path via Edge Function / service role **server-side only**.
+
+### Repository changes
+
+Preferences repo; outbox writer (client may only read status).
+
+### Riverpod / State
+
+Prefs provider; optional in-app inbox later.
+
+### UI / UX
+
+Settings: enable email; days-before thresholds (reuse `notification_days` on service).  
+Simple in-app list optional in same milestone if cheap.
+
+### Routing
+
+Settings subsection or `/settings/notifications`.
+
+### Migration strategy
+
+Additive tables; default prefs from existing `notification_days`.
+
+### Backward compatibility
+
+No change to inspection workflow.
+
+### Tests
+
+Idempotency key uniqueness; threshold selection; no duplicate send on retry.
+
+### Acceptance criteria
+
+- [ ] Email (or configured channel) fires for open inspections within threshold.
+- [ ] Retry/idempotent outbox.
+- [ ] Preferences respected.
+- [ ] No SMS/WhatsApp/complex push required.
+
+### Explicitly NOT in this milestone
+
+SMS, WhatsApp, marketing blasts, AI messaging.
+
+---
+
+## MILESTONE 4 — Provider Identity
+
+### Status
+
+`PLANNED`
+
+### Product goal
+
+A provider can represent **who they are** and **what they offer** for later matching — still private/semi-private.
+
+### User value
+
+Provider prepares catalog; platform can later match without CRM hacks.
+
+### Dependencies
+
+M0; useful after M1 so beneficiaries exist as counterparties later. Can start in parallel with M3.
+
+### Domain changes
+
+`ProviderProfile`, `ProviderService` (links to service types / offered names), optional coverage zones, pricing mode (`fixed` / `from` / `quote`).
+
+### Database changes
+
+- `provider_profiles` (1:1 company)  
+- `provider_services`  
+- Optional `provider_coverage`  
+- `is_published` boolean default false  
+
+### RLS / Security
+
+Owner write; public read **only** when published (or still private until M7).
+
+### Repository / Riverpod / UI / Routing
+
+Settings or `/provider/profile`; no discovery UI.
+
+### Migration strategy
+
+Additive; existing companies get empty profile on demand.
+
+### Backward compatibility
+
+Providers who ignore profile keep using CRM.
+
+### Tests
+
+Profile CRUD; cannot publish invalid empty catalog (business rule).
+
+### Acceptance criteria
+
+- [ ] Provider can save profile + offered services + pricing hints.  
+- [ ] Not discoverable unless explicitly allowed later (M7).
+
+### Explicitly NOT in this milestone
+
+Search, marketplace listing feed, ratings.
+
+---
+
+## MILESTONE 5 — Preferred Providers
+
+### Status
+
+`PLANNED`
+
+### Product goal
+
+Protect existing commercial relationships: Location + ServiceType → preferred provider company.
+
+### User value
+
+Beneficiary defaults to **their** electrician/PRAM firm; no competitor spam.
+
+### Dependencies
+
+M1 (beneficiary ownership) + M4 (provider identity recommended).
+
+### Domain changes
+
+`PreferredProvider` relation between two companies (+ location?, service type key).
+
+### Database changes
+
+- `preferred_providers`  
+  - `beneficiary_company_id`, `provider_company_id`  
+  - `location_id` nullable, `service_type_id` or stable service key  
+  - unique constraint per scope  
+
+### RLS / Security
+
+Either company can `SELECT`; writes by beneficiary (and maybe provider accept).  
+No public read.
+
+### Repository / Riverpod / UI / Routing
+
+On location/service: „Prestatorul meu”; invite/link flow (manual company id / code — define in implementation plan).
+
+### Migration strategy
+
+Additive; no change to TrackedService required initially (preference is lookup at request time).
+
+### Backward compatibility
+
+Providers without links unchanged.
+
+### Tests
+
+RLS both sides; uniqueness; beneficiary cannot set preferred to self unless mixed (define rule).
+
+### Acceptance criteria
+
+- [ ] Beneficiary sets preferred provider for a service/location.  
+- [ ] UI defaults to preferred path; no automatic competitor list.
+
+### Explicitly NOT in this milestone
+
+Open marketplace search; quotes; payments.
+
+---
+
+## MILESTONE 6 — Service Requests
+
+### Status
+
+`PLANNED`
+
+### Product goal
+
+North Star middle: schedule work with a provider (usually preferred).
+
+### User value
+
+Beneficiary requests; provider accepts/rejects/proposes date → appointment → completion feeds inspection cycle.
+
+### Dependencies
+
+M5 strongly recommended; M1 required; M4 recommended.
+
+### Domain changes
+
+`ServiceRequest`, optional `Quote`, link to `ServiceInspection` / appointment fields.
+
+### Database changes
+
+- `service_requests` with **`beneficiary_company_id` + `provider_company_id`** (not single `company_id`)  
+- status machine: draft/sent/accepted/rejected/reschedule/cancelled/completed  
+- FKs to location, tracked_service or service type, optional inspection id  
+
+### RLS / Security
+
+`SELECT/UPDATE` where `auth company IN (beneficiary, provider)`.  
+Prefer RPC for accept/complete transitions with checks.  
+**Critical:** never use only one `company_id` for this entity.
+
+### Repository / Riverpod / UI / Routing
+
+Beneficiary: create request from due inspection.  
+Provider: inbox.  
+On accept: set `ServiceInspection` scheduled (owner company = obligation owner, usually beneficiary after M1).
+
+### Migration strategy
+
+Additive. Optionally keep provider-only scheduling without requests.
+
+### Backward compatibility
+
+Provider CRM scheduling (mark contacted/schedule) remains valid without requests.
+
+### Tests
+
+RLS bi-company; illegal third-party access denied; accept creates/updates inspection schedule.
+
+### Acceptance criteria
+
+- [ ] End-to-end request → accept → scheduled inspection → complete → next due.  
+- [ ] Cross-tenant leak tests pass.
+
+### Explicitly NOT in this milestone
+
+Open discovery marketplace; payments; chat.
+
+---
+
+## MILESTONE 7 — Marketplace
+
+### Status
+
+`LATER`
+
+### Product goal
+
+Find providers when beneficiary **explicitly** searches beyond preferred.
+
+### User value
+
+Choice when no preferred / wants alternative.
+
+### Dependencies
+
+M4 + M6; preferred (M5) must remain default path.
+
+### Domain changes
+
+Search/query models; published provider filters (zone, service, availability).
+
+### Database changes
+
+Possibly availability tables; search indexes; keep requests table for outcomes.
+
+### RLS / Security
+
+Public/authenticated read of **published** profiles only; writes still own-company.
+
+### UI / UX
+
+Button **„Caută alt prestator”** only — never auto-replace preferred.
+
+### Acceptance criteria
+
+- [ ] Search returns compatible published providers.  
+- [ ] Selecting one creates ServiceRequest (M6).  
+- [ ] Preferred path unchanged as default.
+
+### Explicitly NOT in this milestone
+
+Ads ranking dark patterns; forcing marketplace on every due date.
+
+---
+
+## MILESTONE 8 — Trust
+
+### Status
+
+`LATER`
+
+### Product goal
+
+Ratings/reviews only after completed work; verification/certifications.
+
+### Dependencies
+
+M6 (completion exists).
+
+### Domain / DB
+
+`ratings`, `reviews`, optional `provider_certifications`.
+
+### RLS
+
+Create rating only if completed request between parties; public aggregate maybe.
+
+### Explicitly NOT
+
+Fake reviews; rating before work.
+
+---
+
+## MILESTONE 9 — Contracts
+
+### Status
+
+`LATER`
+
+### Product goal
+
+Recurring commercial agreement: parties, service, location, period, renewal, expiration.
+
+### Dependencies
+
+M5/M6 mature usage.
+
+### Explicitly NOT
+
+Full ERP/billing suite.
+
+---
+
+## MILESTONE 10 — Monetization
+
+### Status
+
+`LATER` — **last** among these milestones
+
+### Product goal
+
+Charge for Revizio only after product validation (users getting value from dues + scheduling).
+
+### Explicitly NOT
+
+Build subscriptions before M1–M6 learning.
+
+---
+
+# 4. Database evolution map (conceptual)
+
+Do **not** treat names as frozen; order is what matters.
+
+| # | Theme | Status |
+|---|---|---|
+| 1–4 | Initial schema, auth, service types, tracked+inspections | DONE |
+| **5** | **Capabilities + locations** (`20260816060000_...`) | **DONE in repo; apply on live** |
+| **6** | **Beneficiary ownership** (`20260816180000_...`) | **DONE in repo; apply on live** |
+| 7 | Notifications prefs + outbox | NEXT (M3) |
+| 8 | Provider profile + provider_services | M4 |
+| 9 | Preferred providers | M5 |
+| 10 | Service requests (+ quotes?) | M6 |
+| 11 | Availability / marketplace indexes | M7 |
+| 12 | Ratings / certifications | M8 |
+| 13 | Contracts | M9 |
+| 14 | Billing / entitlements | M10 |
+
+**Rule:** additive migrations; zero destructive drops without a dedicated cleanup milestone and data audit.
+
+---
+
+# 5. Legacy cleanup
+
+## `ServiceRevision` + `service_revisions` table
+
+| | |
+|---|---|
+| **Why it exists** | Original flat model before TrackedService + ServiceInspection |
+| **Still used?** | DB table remains; Dart model + `RevisionsRepository` + `add_revision_dialog.dart` + `MockData.revisions` + `LegacyRevisionConverter` for local/cloud migration. **AppState / main UI use TrackedService path**, not `RevisionsRepository` |
+| **When deprecate** | After confirming no production writes to `service_revisions` and local prefs migration complete |
+| **When delete** | Separate cleanup milestone: remove dead Dart paths, then DROP table only after backup/audit |
+| **Before delete check** | Row counts in prod; no FK from new features; converter tests still green or retired |
+
+## Other legacy-ish paths
+
+| Path | Notes |
+|---|---|
+| `OperationalStatus` on ServiceRevision vs `InspectionOperationalStatus` | Dual enums — do not expand ServiceRevision status |
+| Local dual mode | Keep for demo/tests; do not build V2 features only for local |
+
+**Do not delete legacy in M1.**
+
+---
+
+# 6. Technical debt register
+
+| Problem | Risk | When to fix |
+|---|---|---|
+| `AppStateNotifier` monolith | Dual-mode bugs, hard testing | M2 incremental (still open) |
+| Complete inspection client-side (update + insert next) | Race → duplicate next open inspection | Before heavy bi-company (M6); prefer RPC transaction |
+| Legacy `ServiceRevision` still in tree | Confusion / accidental writes | After M3; dedicated cleanup |
+| `UserRole` not enforced | Any member can do admin actions | When invites/multi-user are real |
+| Dual Local/Cloud | Divergent behavior | Accept for now; cloud is source of truth when configured |
+| `location` text + `location_id` dual | Display inconsistency if name missing | OK; tighten labels in UI as needed |
+| No technician assignment on `ServiceInspection` | Cannot dispatch jobs inside firm | After M3 or with M6 provider inbox |
+| Workspace preference only in SharedPreferences | Not synced across devices | Acceptable for M1; move to profile later if needed |
+
+---
+
+# 7. Architecture decision log
+
+### ADR-001 — Company capabilities separate from UserRole
+
+- **Decision:** `is_provider` / `is_beneficiary` on Company; roles stay admin/technician/operator.  
+- **Reason:** Mixed companies; roles are membership, not market face.  
+- **Consequences:** UI workspace switch; never put beneficiary in `profiles.role`.
+
+### ADR-002 — Customer remains provider CRM entity
+
+- **Decision:** Keep `Customer`; optional later `linked_company_id`.  
+- **Reason:** Providers track non-platform clients; identity ≠ CRM.  
+- **Consequences:** No auto-merge; beneficiary self-services use null customer, not fake Customer.
+
+### ADR-003 — TrackedService + ServiceInspection remain core
+
+- **Decision:** No parallel Revision aggregate.  
+- **Reason:** Already matches North Star cycle.  
+- **Consequences:** All scheduling/completion extend these models.
+
+### ADR-004 — Marketplace is not core
+
+- **Decision:** Preferred → Request → then Marketplace.  
+- **Reason:** Protect relationships; avoid feature creep.  
+- **Consequences:** M7 only after M6.
+
+### ADR-005 — Location is first-class entity
+
+- **Decision:** `locations` table; services reference `location_id`.  
+- **Reason:** Multi-site beneficiaries; Foundation M0.  
+- **Consequences:** Site detail stays in `location` text for provider client sites.
+
+### ADR-006 — Existing provider workflow must remain backward compatible
+
+- **Decision:** Never break Customer → Service → Inspection for providers.  
+- **Reason:** First users / revenue path today.  
+- **Consequences:** Feature flags / workspace; additive schema.
+
+---
+
+# 8. Product guardrails
+
+Before any feature, answer:
+
+1. What problem does it solve?  
+2. For whom?  
+3. Does it make or protect money?  
+4. Is it needed **now**?  
+5. Does it complicate the product?  
+6. Does it fit the North Star?
+
+**North Star:**
+
+> Știu ce trebuie făcut → știu când → știu cine poate face → programez → se execută → Revizio generează următoarea scadență.
+
+---
+
+# 9. Inconsistencies / watch-outs (code vs intent)
+
+| Finding | Implication |
+|---|---|
+| Migrations #5 and #6 in repo; may be **unapplied** on live Supabase | Apply both before cloud beneficiary features |
+| `RevisionsRepository` unused by AppState | Safe to ignore; cleanup later |
+| UserRole unused for authorization | Do not confuse with capabilities |
+| Workspace mode local prefs only | Cross-device sync later |
+
+---
+
+# 10. How to continue development
+
+1. Confirm migrations **#5** and **#6** applied on live Supabase.  
+2. Open a task: **Implement NEXT MILESTONE from `docs/REVIZIO_V2_ROADMAP.md`** (= **M3 Notifications**).  
+3. Do not skip to Marketplace.  
+4. Optional parallel: small M2 state extractions when files get painful.
+
+---
+
+## CURRENT STATUS
+
+**M1 Beneficiary Mode DONE.** Provider CRM + beneficiary workspace (own services on locations). M0 Foundation still required on live DB.
+
+## NEXT MILESTONE
+
+**MILESTONE 3 — Notifications / Retention**  
+(In-app/email alerts before due dates; outbox; no SMS/marketplace.)

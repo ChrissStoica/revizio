@@ -13,6 +13,7 @@ Aplicație Flutter (Web / iOS / Android) pentru urmărirea reviziilor periodice 
 | Document | Conținut |
 |---|---|
 | [DOCUMENTATION.md](DOCUMENTATION.md) | Aplicație: arhitectură, modele, ecrane, statusuri |
+| [docs/REVIZIO_V2_ROADMAP.md](docs/REVIZIO_V2_ROADMAP.md) | **Planul principal V2** (milestones, NEXT, ADR) |
 | [docs/SUPABASE.md](docs/SUPABASE.md) | Backend: migrations, RLS, auth, tipuri de servicii |
 | [docs/CLOUDFLARE_PAGES.md](docs/CLOUDFLARE_PAGES.md) | Deploy web pe Cloudflare Pages |
 
@@ -54,17 +55,18 @@ flutter run \
 3. `supabase/migrations/20260812080000_service_types_defaults.sql`
 4. `supabase/migrations/20260813060000_tracked_services_inspections.sql`
 5. `supabase/migrations/20260816060000_company_capabilities_locations.sql`
+6. `supabase/migrations/20260816180000_beneficiary_tracked_services.sql`
 
 Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
 
 ## Structură
 
-- `lib/models` — Customer, TrackedService, ServiceInspection, ServiceType, …
+- `lib/models` — Customer, TrackedService, ServiceInspection, ServiceType, CompanyLocation, …
 - `lib/data` — LocalStore, repository-uri Supabase, migrare local→cloud
-- `lib/features` — Auth, Dashboard, Clienți, Revizii, Calendar, Setări
-- `lib/navigation` — go_router + shell responsive
-- `lib/providers` — Riverpod (app, auth, tipuri de servicii)
-- `supabase/migrations` — schema + onboarding + tipuri + tracked services
+- `lib/features` — Auth, Dashboard, Clienți / Locații, Revizii, Calendar, Setări
+- `lib/navigation` — go_router + shell responsive (workspace prestator/beneficiar)
+- `lib/providers` — Riverpod (app, auth, tipuri, workspace)
+- `supabase/migrations` — schema + onboarding + tipuri + tracked services + capabilities + beneficiary
 - `web/_redirects`, `web/_headers` — SPA + cache pentru Cloudflare Pages
 
 ## Stack

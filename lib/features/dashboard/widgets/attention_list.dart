@@ -162,7 +162,7 @@ class _AttentionTable extends StatelessWidget {
               HoverIconButton(
                 icon: Icons.visibility_outlined,
                 tooltip: 'Vezi client',
-                onPressed: () => onViewCustomer(item.service.customerId),
+                onPressed: () => onViewCustomer(item.service.customerId ?? ''),
               ),
               if (action != null)
                 TextButton(
@@ -266,7 +266,8 @@ class _AttentionCards extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   OutlinedButton(
-                    onPressed: () => onViewCustomer(item.service.customerId),
+                    onPressed: () =>
+                        onViewCustomer(item.service.customerId ?? ''),
                     child: const Text('Client'),
                   ),
                   if (action != null)

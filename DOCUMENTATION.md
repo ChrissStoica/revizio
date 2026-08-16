@@ -14,10 +14,12 @@ Aplicație Flutter pentru urmărirea **reviziilor periodice** ale clienților (�
 
 Poate rula în două moduri:
 
-- Cloud (Supabase):** autentificare, multi-tenant pe firmă, clienți / servicii / inspecții / tipuri / locații în baza de date.
+- **Cloud (Supabase):** autentificare, multi-tenant pe firmă, clienți / servicii / inspecții / tipuri / locații în baza de date.
 - **Local:** fără `--dart-define`, SharedPreferences + seed demo, fără gate de login.
 
-**V2 foundation (fără marketplace):** firmele au `is_provider` / `is_beneficiary`; locațiile firmei sunt first-class (`locations`); serviciile au `location_id` + text „detaliu locație”. Fluxul prestator rămâne neschimbat.
+**V2 (fără marketplace):** firmele au `is_provider` / `is_beneficiary`; locațiile firmei sunt first-class (`locations`); serviciile au `location_id` + text „detaliu locație”. Prestatorul păstrează CRM-ul pe clienți; beneficiarul urmărește obligații proprii pe locații (`customer_id` null) cu switch de workspace când firma e ambele.
+
+**Dezvoltare V2:** planul principal (status, NEXT milestone, ADR) este în [docs/REVIZIO_V2_ROADMAP.md](docs/REVIZIO_V2_ROADMAP.md).
 
 Detalii:
 
@@ -46,11 +48,11 @@ Detalii:
 
 ## 1. Ce face aplicația
 
-Revizio ajută o firmă de service să:
+Revizio ajută o firmă să:
 
 - se **înregistreze / autentifice** (mod cloud);
-- țină evidența **clienților** (firme + contacte);
-- urmărească **servicii recurente** pe fiecare client;
+- (prestator) țină evidența **clienților** și a serviciilor pe client;
+- (beneficiar) urmărească **obligații proprii** pe **locațiile** firmei;
 - gestioneze **inspecții** (scadență, contact, programare, efectuare);
 - configureze **tipuri de servicii** pe firmă (CRUD în Setări);
 - vadă ce expiră **azi, în 7 zile, în 30 zile** sau este deja **expirat**;
@@ -89,8 +91,8 @@ lib/
     service_types_repository.dart
     local_data_migration.dart
     auth_repository.dart
-  providers/                # app, auth (authTick), service types
-  features/                 # auth, dashboard, customers, revisions, calendar, settings
+  providers/                # app, auth, service types, workspace
+  features/                 # auth, dashboard, customers, locations, revisions, calendar, settings
   navigation/               # go_router + AppShell responsive
 
 supabase/migrations/
@@ -99,6 +101,7 @@ supabase/migrations/
   20260812080000_service_types_defaults.sql
   20260813060000_tracked_services_inspections.sql
   20260816060000_company_capabilities_locations.sql
+  20260816180000_beneficiary_tracked_services.sql
 
 web/
   _redirects                # SPA fallback Cloudflare
@@ -137,8 +140,8 @@ web/
 
 | Câmp | Descriere |
 |---|---|
-| `customerId` / `serviceTypeId` | Legături |
-| `locationId` | FK la locația firmei |
+| `customerId` / `serviceTypeId` | Legături; `customerId` opțional (null = obligație proprie / beneficiar) |
+| `locationId` | FK la locația firmei (obligatoriu pentru servicii fără client) |
 | `title` / `location` | Identificare; `location` = detaliu site |
 | `recurrenceMonths` / `notificationDays` | Periodicitate + prag |
 | `active` | Dacă e urmărit |
@@ -155,7 +158,7 @@ web/
 | Câmp | Descriere |
 |---|---|
 | `isProvider` | Firmă prestatoare (default true) |
-| `isBeneficiary` | Firmă beneficiară (default false; UI beneficiar vine mai târziu) |
+| `isBeneficiary` | Firmă beneficiară (default false; activează workspace Locații / Scadențe) |
 
 ### Inspecție (`ServiceInspection`)
 
@@ -229,12 +232,14 @@ Ecrane: Login, Register, Forgot password.
 | Rută | Ecran |
 |---|---|
 | `/login`, `/register`, `/forgot-password` | Auth |
-| `/` | Dashboard — KPI + „Necesită atenție” |
-| `/customers`, `/customers/:id` | Clienți + detalii |
-| `/customers/:id/services/:serviceId` | Detalii serviciu + istoric inspecții |
+| `/` | Dashboard — KPI + „Necesită atenție” (filtrat pe workspace) |
+| `/customers`, `/customers/:id` | Clienți + detalii (workspace prestator) |
+| `/customers/:id/services/:serviceId` | Detalii serviciu pe client |
+| `/locations`, `/locations/:id` | Locații firmă + servicii proprii (workspace beneficiar) |
+| `/locations/:id/services/:serviceId` | Detalii serviciu pe locație |
 | `/revisions` | Listă / filtre temporale + operaționale |
 | `/calendar` | Scadențe și programări pe lună |
-| `/settings` | Tipuri de servicii, logout |
+| `/settings` | Tipuri, capabilities, locații CRUD, logout |
 
 ---
 
@@ -273,6 +278,7 @@ Pe proiect **nou**, aplică migrările **în ordine** (SQL Editor sau `psql`):
 3. `20260812080000_service_types_defaults.sql`
 4. `20260813060000_tracked_services_inspections.sql`
 5. `20260816060000_company_capabilities_locations.sql`
+6. `20260816180000_beneficiary_tracked_services.sql` — `customer_id` nullable + constraint path
 
 Detalii: [docs/SUPABASE.md](docs/SUPABASE.md).
 

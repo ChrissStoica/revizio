@@ -98,7 +98,8 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
     required List<ServiceInspection> inspections,
     required List<Customer> customers,
   }) {
-    Customer? customerOf(String id) {
+    Customer? customerOf(String? id) {
+      if (id == null || id.isEmpty) return null;
       try {
         return customers.firstWhere((c) => c.id == id);
       } catch (_) {
@@ -120,6 +121,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
 
       final service = serviceOf(inspection.trackedServiceId);
       if (service == null || !service.active) continue;
+      // Workspace filter applied via overviews elsewhere; mirror here.
       final customer = customerOf(service.customerId);
 
       events.add(
@@ -201,7 +203,7 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
             onPressed: () {
               Navigator.of(context).pop();
               context.go(
-                '/customers/${event.service.customerId}/services/${event.service.id}',
+                trackedServiceDetailPath(event.service),
               );
             },
             child: const Text('Vezi detalii'),
@@ -218,7 +220,10 @@ class _CalendarPageState extends ConsumerState<CalendarPage> {
   @override
   Widget build(BuildContext context) {
     final customers = ref.watch(customersProvider);
-    final services = ref.watch(trackedServicesProvider);
+    final overviews = ref.watch(trackedServiceOverviewsProvider);
+    final services = [
+      for (final o in overviews) o.service,
+    ];
     final inspections = ref.watch(serviceInspectionsProvider);
     final events = _buildEvents(
       services: services,
